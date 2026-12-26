@@ -3,7 +3,9 @@
 
 Build an open-world delivery game in Unity about the pleasure of driving a loaded vehicle through a radioactive wasteland. Give the player long stretches of quiet, satisfying travel. Every so often, let something happen that makes them take their foot off the gas.
 
-## Handoff — setup only
+## Original setup handoff (historical)
+
+> The setup milestone below is complete. The project now has a playable test world. Read [PROJECT_STATE.md](PROJECT_STATE.md) for the latest decisions and [README.md](README.md) for launch and verification steps. Keep the design goals below as background for future work.
 
 The owner will switch agents before construction. Leave the template scene unchanged until the owner starts the build. Only vendor assets and template content are present. No custom gameplay or test world has been built.
 

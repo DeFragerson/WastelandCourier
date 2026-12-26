@@ -1,6 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
+using Courier;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -8,36 +8,13 @@ using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using Object = UnityEngine.Object;
 
-// Capture the saved course in an isolated preview. Only the ground and painted
-// road markings take part, so no gameplay camera, vehicles, props or shadows of
-// props can end up in the atlas. The player only needs the assembled photograph.
+// Stitch the static course and its roadside scenery from an isolated preview.
+// Game state (including truck, player, cargo, time and weather) stays out of the atlas.
 public static class RouteCapture
 {
     const string Path = "Assets/Courier/Resources/TestWorldAtlas.png";
-    const int Cols=4, Rows=2, Density=14, Border=8;
-    const int W=54*Density, H=50*Density;
-
-    // The track bake combines road paint and posts. Keep the flat paint only.
-    static Mesh Decals(Mesh source)
-    {
-        var points=source.vertices;
-        var decals=Object.Instantiate(source);
-        for(int part=0;part<source.subMeshCount;part++)
-        {
-            int[] indices=source.GetTriangles(part);
-            var keep=new List<int>();
-            for(int i=0;i<indices.Length;i+=3)
-            {
-                var a=points[indices[i]];
-                var b=points[indices[i+1]];
-                var c=points[indices[i+2]];
-                if(a.y>.01f && a.y<.04f && Mathf.Approximately(a.y,b.y) && Mathf.Approximately(a.y,c.y))
-                    keep.AddRange(new[]{indices[i],indices[i+1],indices[i+2]});
-            }
-            decals.SetTriangles(keep,part);
-        }
-        return decals;
-    }
+    const int Cols=4, Rows=3, Density=14, Border=16;
+    const int W=RouteMap.AtlasWidth*Density/Cols, H=RouteMap.AtlasHeight*Density/Rows;
 
     [MenuItem("Courier/Capture test world map")]
     public static void Bake()
@@ -48,27 +25,25 @@ public static class RouteCapture
         var previous=RenderTexture.active;
         RenderTexture tile=null;
         Texture2D sheet=null;
-        Mesh paint=null;
+        bool course=false, valley=false;
         try
         {
             Camera eye=null;
             Light sun=null;
             foreach(var root in preview.GetRootGameObjects())
             {
-                if(root.name=="Proving ground")
-                {
-                    var batch=root.transform.Find("Guide posts and markings").GetComponent<MeshFilter>();
-                    batch.sharedMesh=paint=Decals(batch.sharedMesh);
-                }
+                if(root.name=="Proving ground") course=true;
+                else if(root.name=="Dry valley") valley=true;
                 else if(root.name=="Afternoon sun") sun=root.GetComponent<Light>();
                 else if(root.name=="Main Camera") eye=root.GetComponent<Camera>();
                 else root.SetActive(false);
             }
-            if(!eye || !sun || !paint) throw new InvalidOperationException("Missing test track, sun or camera.");
+            if(!eye || !sun || !course || !valley) throw new InvalidOperationException("Missing test track, scenery, sun or camera.");
             // Raking light reveals the short ruts, crests and bank in plan view.
-            sun.transform.rotation=Quaternion.Euler(19,-32,0);
-            sun.intensity=2.25f;
-            sun.shadows=LightShadows.None;
+            sun.transform.rotation=Quaternion.Euler(42,-32,0);
+            sun.intensity=1.6f;
+            sun.shadows=LightShadows.Soft;
+            sun.shadowStrength=.82f;
             eye.enabled=false;
             eye.scene=preview;
             eye.orthographic=true;
@@ -87,13 +62,14 @@ public static class RouteCapture
             sheet=new Texture2D(Cols*W,Rows*H,TextureFormat.RGB24,false);
             // The first request in a cold editor can just initialize URP.
             var shot=new UniversalRenderPipeline.SingleCameraRequest { destination=tile };
-            eye.transform.position=new Vector3(32,45,40);
+            Vector3 origin=new(RouteMap.Origin.y,32,RouteMap.Origin.x);
+            eye.transform.position=origin;
             RenderPipeline.SubmitRenderRequest(eye,shot);
             for(int row=0;row<Rows;row++)
             for(int col=0;col<Cols;col++)
             {
                 // +Z points right. ReadPixels starts at bottom left, so X decreases by row.
-                var center=new Vector3(32+(Rows*.5f-row-.5f)*H/Density,45,40+(col+.5f-Cols*.5f)*W/Density);
+                var center=origin+new Vector3((Rows*.5f-row-.5f)*H/Density,0,(col+.5f-Cols*.5f)*W/Density);
                 eye.transform.position=center;
                 RenderPipeline.SubmitRenderRequest(eye,shot);
                 RenderTexture.active=tile;
@@ -118,23 +94,14 @@ public static class RouteCapture
                 high=Mathf.Max(high,pixel.g/255f);
             }
             if(high-low<.08f) throw new InvalidOperationException("Blank aerial capture.");
-            // Keep the full-colour mosaic for capture QA. A red filter lifts
-            // the warm wheel paths against the surrounding grey-brown earth.
             Directory.CreateDirectory("Builds/QA");
-            File.WriteAllBytes("Builds/QA/test-world-aerial.png",sheet.EncodeToPNG());
-            var pixels=sheet.GetPixels32();
-            for(int i=0;i<pixels.Length;i++)
-            {
-                var p=pixels[i];
-                float v=Mathf.Clamp(.174f+.007f*(p.r-126)+.004f*(p.g-116),.055f,.94f);
-                pixels[i]=new Color32((byte)(255*v*(.38f+.42f*v)),(byte)(255*v+8),(byte)(255*v*(.67f+.23f*v)),255);
-            }
-            sheet.SetPixels32(pixels);
-            sheet.Apply(false);
-            File.WriteAllBytes(Path,sheet.EncodeToPNG());
+            var png=sheet.EncodeToPNG();
+            File.WriteAllBytes("Builds/QA/test-world-aerial.png",png);
+            File.WriteAllBytes(Path,png);
             AssetDatabase.ImportAsset(Path,ImportAssetOptions.ForceSynchronousImport);
             var importer=(TextureImporter)AssetImporter.GetAtPath(Path);
             importer.maxTextureSize=4096;
+            importer.npotScale=TextureImporterNPOTScale.None;
             importer.wrapMode=TextureWrapMode.Clamp;
             importer.filterMode=FilterMode.Trilinear;
             importer.mipmapEnabled=true;
@@ -148,7 +115,6 @@ public static class RouteCapture
             EditorSceneManager.ClosePreviewScene(preview);
             if(tile) { tile.Release(); Object.DestroyImmediate(tile); }
             if(sheet) Object.DestroyImmediate(sheet);
-            if(paint) Object.DestroyImmediate(paint);
         }
     }
 }

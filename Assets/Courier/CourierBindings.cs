@@ -11,7 +11,7 @@ namespace Courier
     {
         Vehicle, Map, Journal, Reset, Empty, Single, Stack, Cycle,
         Gas, Brake, Left, Right, Handbrake, Downshift, Upshift, Engine, SignalLeft, SignalRight, Hazards, Lights,
-        Forward, Backward, StrafeLeft, StrafeRight, Grab, Toggle, Rotate, Roll, Farther, Closer
+        Forward, Backward, StrafeLeft, StrafeRight, Grab, Toggle, Rotate, Roll, Farther, Closer, Jump
     }
 
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -65,7 +65,8 @@ namespace Courier
             new(Bind.Rotate,2,"rotate (hold)","mouse/rightButton","leftTrigger"),
             new(Bind.Roll,2,"roll","q","leftShoulder"),
             new(Bind.Farther,2,"push away","mouse/scroll/up","dpad/up"),
-            new(Bind.Closer,2,"pull closer","mouse/scroll/down","dpad/down")
+            new(Bind.Closer,2,"pull closer","mouse/scroll/down","dpad/down"),
+            new(Bind.Jump,2,"jump","space","buttonSouth")
         };
         static readonly string[] PadPaths={"buttonSouth","buttonNorth","buttonEast","buttonWest","leftTrigger","rightTrigger",
             "leftShoulder","rightShoulder","leftStickPress","rightStickPress","dpad/left","dpad/right","dpad/up","dpad/down","select"};
@@ -165,7 +166,7 @@ namespace Courier
                 foreach(var key in keyboard.allKeys)
                     if(key.wasPressedThisFrame)
                     {
-                        if(key.keyCode==Key.Escape || key.keyCode==Key.Tab || key.keyCode==Key.LeftMeta || key.keyCode==Key.RightMeta) continue;
+                        if(key.keyCode is Key.Escape or Key.Tab or Key.Backquote or Key.LeftMeta or Key.RightMeta) continue;
                         if(key.keyCode==Key.LeftCtrl || key.keyCode==Key.RightCtrl) return "ctrl";
                         if(key.keyCode==Key.LeftShift || key.keyCode==Key.RightShift) return "shift";
                         return key.name;

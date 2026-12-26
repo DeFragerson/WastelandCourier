@@ -36,6 +36,9 @@ namespace Courier
                         matte.SetTextureOffset("_BaseMap",old.GetTextureOffset("_BaseMap"));
                         matte.SetColor("_BaseColor",old.GetColor("_BaseColor"));
                         matte.SetVector("_Finish",Finish(old.name));
+                        // The generated lamp switches activate the faces themselves. Preserve
+                        // their glow even if Unity stripped the Lit emission keyword.
+                        if(old.name is "Reverse" or "Stop" or "Indicator") matte.SetFloat("_Bulb",1);
                         finishes.Add(old,matte);
                     }
                     slots ??= (Material[])source.Clone();

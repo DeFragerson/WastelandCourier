@@ -14,11 +14,13 @@ namespace Courier
         public WorldState State { get; private set; }
         public JournalEntry[] Journal { get; private set; }
         static int preset;
-        static bool skipTitle;
+        static bool skipTitle, priorCheats;
         public static CourierOptions Options { get; private set; }
         public static float Sensitivity => Options.lookSensitivity;
         public CourierBindings Keys { get; private set; }
         static PlayerState priorPlayer;
+        static ClimateState priorClimate;
+        public WeatherSystem Weather { get; private set; }
         public static bool UsingPad { get; private set; }
         int originalFrameRate, originalSync, worldMask;
         CameraClearFlags clearFlags;
@@ -37,9 +39,10 @@ namespace Courier
         static void ResetDefaults()
         {
             preset = 4;
-            skipTitle = false;
+            skipTitle = priorCheats = false;
             Options=null;
             priorPlayer=null;
+            priorClimate=null;
             UsingPad = false;
         }
 
@@ -65,6 +68,10 @@ namespace Courier
             worldMask=chase.cullingMask;
             clearFlags=chase.clearFlags;
             clearColor=chase.backgroundColor;
+            if(priorClimate!=null) State.climate=priorClimate;
+            priorClimate=null;
+            Weather=gameObject.AddComponent<WeatherSystem>();
+            Weather.Setup(State.climate,truck,Resources.Load<SkyProfile>("Valley"));
             grade=gameObject.AddComponent<CourierGrade>();
             foot = gameObject.AddComponent<FootMode>();
             foot.Setup(this);
@@ -73,7 +80,8 @@ namespace Courier
             for (int i=0; i<crates.Length; i++) crates[i].gameObject.SetActive(i<preset);
             heading = truck.rotation.eulerAngles.y;
             height = truck.position.y;
-            menu = new CourierMenu(this,foot,skipTitle);
+            menu = new CourierMenu(this,foot,skipTitle,priorCheats);
+            priorCheats=false;
             skipTitle = false;
         }
 
@@ -124,6 +132,8 @@ namespace Courier
         void Reload(int count,bool title=false)
         {
             priorPlayer=title ? null : State.player;
+            priorClimate=title ? null : State.climate;
+            priorCheats=!title && menu.Cheats;
             preset = count;
             skipTitle = !title;
             var scene = gameObject.scene;

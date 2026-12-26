@@ -58,19 +58,25 @@ namespace Courier
 
         public bool Covered { get; set; }
         Camera view;
+        WeatherSystem weather;
         Material material;
         GradePass pass;
         void OnEnable()
         {
             view = GetComponent<Camera>();
             material = CoreUtils.CreateEngineMaterial(Resources.Load<Shader>("CourierGrade"));
-            material.SetTexture("_CloudVeil",Resources.Load<Texture2D>("CloudVeil"));
+            weather = GetComponent<WeatherSystem>();
             pass = new GradePass(material);
             RenderPipelineManager.beginCameraRendering += Draw;
         }
         void Draw(ScriptableRenderContext context, Camera camera)
         {
             if (camera!=view || Covered) return;
+            if(weather)
+            {
+                var fog=weather.DistanceTint;
+                material.SetVector("_Distance",new Vector4(fog.r,fog.g,fog.b,weather.Extinction));
+            }
             material.SetFloat("_DitherLevel",HaulTrial.Options.dithering);
             material.SetFloat("_Film",HaulTrial.Options.postProcessing ? 1 : 0);
             camera.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);

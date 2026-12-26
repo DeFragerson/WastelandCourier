@@ -23,6 +23,18 @@ public static class ViewCheck
         var car=trial.driver.vehicleRB.transform;
         var look=new DriveLook();
         Physics.SyncTransforms();
+        int rocks=0, gravel=0;
+        foreach(var mesh in valley.GetComponentsInChildren<MeshFilter>())
+        {
+            if(!mesh.name.StartsWith("Rock_",StringComparison.Ordinal)) continue;
+            var solid=mesh.GetComponent<MeshCollider>();
+            Require(solid && solid.enabled && !solid.isTrigger && solid.sharedMesh==mesh.sharedMesh,
+                $"Missing rock collider on {mesh.name}");
+            rocks++;
+            if(solid.bounds.size.y<=.38f) gravel++;
+        }
+        Require(gravel>0,"No solid gravel on the roadside.");
+        Debug.Log($"VIEW solid rocks={rocks} incl. {gravel} below 38 cm.");
         int checks=0;
         for(float s=0;s<TestTrack.Length;s+=.5f)
         {

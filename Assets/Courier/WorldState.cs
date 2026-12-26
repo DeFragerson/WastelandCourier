@@ -14,6 +14,7 @@ namespace Courier
         public int loadPreset;
         public PlayerState player=new();
         public TruckState truck=new();
+        public ClimateState climate=new();
         public List<CargoState> cargo=new();
 
         public WorldState(int preset)
@@ -29,7 +30,7 @@ namespace Courier
         public Vector3 position;
         public float yaw, pitch, verticalSpeed;
         public string vehicleId="", heldCargoId="", journalSelection="";
-        public bool holdToCarry;
+        public bool grounded, holdToCarry;
         public float holdDistance;
         public Vector3 localGrip;
         public Quaternion gripRotation=Quaternion.identity;

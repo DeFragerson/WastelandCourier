@@ -8,8 +8,8 @@ using System.Collections.Generic;
 // Adapted CC0 Kenney delivery-flat. Only the bake reads the source geometry.
 public static class FleetTruck
 {
-    const float TireScale = 1.15f;
-    const float AxleDrop = .125f;
+    const float TireWidth = 1.15f;
+    const float TireScale = TireWidth * 1.1f;
     const string Folder = "Assets/Courier/Fleet/";
 
     static T Store<T>(T obj, string file) where T : Object
@@ -123,14 +123,16 @@ public static class FleetTruck
             BoundsBox("Front fender",.88f*side,.868f,1.52f,.40f,.402f,1.48f);
         }
 
-        // Keep the full suspension stroke. At full compression the larger rear
-        // treads reach 0.849 m, just below the 0.860 m deck underside.
-        float lift = AxleDrop + driver.frontLeftWheelCollider.radius * (TireScale - 1);
+        // Lower each hub by the extra radius so the tread clears the deck
+        // throughout the suspension stroke. Lift body and freight together.
+        float radius = driver.frontLeftWheelCollider.radius;
+        float axleDrop = .125f + radius * (TireScale - TireWidth);
+        float lift = axleDrop + radius * (TireScale - 1);
         car.transform.position += Vector3.up * lift;
         driver.vehicleRB.centerOfMass -= Vector3.up * lift;
         foreach (var wheel in truck.GetComponentsInChildren<WheelCollider>())
         {
-            wheel.transform.position -= truck.up * AxleDrop;
+            wheel.transform.position -= truck.up * axleDrop;
             wheel.radius *= TireScale;
         }
         // Maintain the same tractive and braking forces at the contact patches.
@@ -143,7 +145,7 @@ public static class FleetTruck
         {
             var hub = Node(wheel.name+" hub",truck,truck.InverseTransformPoint(wheel.transform.position));
             var tire = Node("Tread",hub,Vector3.zero);
-            tire.localScale = Vector3.one * TireScale;
+            tire.localScale = new Vector3(TireWidth,TireScale,TireScale);
             if(hub.localPosition.x<0) tire.localRotation=Quaternion.Euler(0,180,0);
             Draw(tire,rubber,tread);
             return hub;
@@ -209,6 +211,55 @@ public static class FleetTruck
         Lamps("leftTurnLights",signal,1.039f,.588f,.105f,-1);
         Lamps("rightTurnLights",signal,1.039f,.588f,.105f,1);
         lights.ApplyModifiedPropertiesWithoutUndo();
+        FitBeams(driver);
         driver.vehicleRB.ResetInertiaTensor();
+    }
+
+    // The original lamp controls still switch the beams and illuminated faces.
+    // Aim them from the tandem's own headlamp housings, outside the brush guard.
+    static void FitBeams(EzerealCarController driver)
+    {
+        var body=driver.vehicleRB.transform;
+        var lights=new SerializedObject(driver.GetComponent<EzerealLightController>());
+        var heads=lights.FindProperty("lowBeamHeadlights");
+        var tails=lights.FindProperty("rearLights");
+        Transform shell=body.Find("Olive cargo body");
+        GameObject Lens(string name,Vector3 point,Vector3 size,string material)
+        {
+            var lens=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            Object.DestroyImmediate(lens.GetComponent<BoxCollider>());
+            lens.name=name;
+            lens.transform.SetParent(shell,false);
+            lens.transform.localPosition=point;
+            lens.transform.localScale=size;
+            lens.GetComponent<MeshRenderer>().sharedMaterial=
+                AssetDatabase.LoadAssetAtPath<Material>(Folder+material+".mat");
+            lens.SetActive(false);
+            return lens;
+        }
+
+        heads.arraySize=tails.arraySize=2;
+        for(int i=0;i<2;i++)
+        {
+            int side=i==0?1:-1;
+            heads.GetArrayElementAtIndex(i).objectReferenceValue=Lens("Headlamp",
+                new Vector3(.81f*side,.838f,2.511f),new Vector3(.25f,.234f,.007f),"Reverse");
+            tails.GetArrayElementAtIndex(i).objectReferenceValue=Lens("Tail marker",
+                new Vector3(.87f*side,.553f,-3.826f),new Vector3(.19f,.032f,.004f),"Stop");
+            foreach(bool high in new[]{false,true})
+            {
+                var pair=lights.FindProperty(high?"highBeamSpotlights":"lowBeamSpotlights");
+                var spot=(GameObject)pair.GetArrayElementAtIndex(i).objectReferenceValue;
+                var beam=spot.GetComponent<Light>();
+                spot.transform.position=body.TransformPoint(.81f*side,.84f,2.67f);
+                spot.transform.rotation=body.rotation*Quaternion.Euler(high?3:7,3*side,0);
+                beam.color=new Color(1,.86f,.61f);
+                beam.range=high?54:30;
+                beam.spotAngle=high?38:60;
+                beam.innerSpotAngle=high?15:21;
+                beam.intensity=high?228:92;
+            }
+        }
+        lights.ApplyModifiedPropertiesWithoutUndo();
     }
 }

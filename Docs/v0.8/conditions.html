@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wasteland Courier · test world · weather</title>
+<style>
+:root{color-scheme:dark;font:14px/1.55 'Liberation Mono',monospace;background:#050e0a;color:#87c598}
+*{box-sizing:border-box}
+body{max-width:min(1344px,calc(163vh - 120px));margin:0 auto;padding:clamp(10px,2vw,32px)}
+header,footer,.sets,section,.line{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+header,footer,.line{justify-content:space-between}
+header{padding-bottom:13px;border-bottom:1px solid #26593a}
+h1{line-height:1.3;font-size:19px;font-weight:400;color:#8affaa;margin:0}
+.sets{padding:14px 0;gap:6px}
+section{display:flex;border-top:1px solid #26593a;margin-top:14px;padding-top:14px;gap:10px 18px}
+a{color:#8bdf9f}
+button{font:inherit;font-size:13px;padding:5px 10px;background:transparent;border:1px solid #346144;color:#a5dbb2;cursor:pointer}
+button:hover{color:#abffac;border-color:#77d88d}
+button[aria-pressed=true]{color:#051108;background:#7aefa0;border-color:#7aefa0}
+:focus-visible{outline:2px solid #efffc2;outline-offset:2px}
+figure{margin:0}
+img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;image-rendering:pixelated;background:#020b06}
+.line{margin:11px 0 7px;color:#a7edb3}
+code{font:inherit;color:#84ffa5;overflow-wrap:anywhere}
+code+code::before{content:'  /  ';white-space:pre;color:#4b885f}
+footer,section{font-size:12px}
+@media(max-width:820px),(orientation:landscape) and (max-height:650px){body{max-width:100%}button{padding:5px 7px}h1{font-size:16px}}
+</style>
+<header><h1>wasteland courier / weather</h1><span>test world &nbsp;·&nbsp; v0.8</span></header>
+<nav class="sets" aria-label="conditions"></nav>
+<figure>
+<img width="1280" height="720" id="shot" src="day.png" alt="Afternoon at the depot">
+<figcaption class="line" aria-live="polite"><span id="clock"></span><span id="commands"></span></figcaption>
+</figure>
+<footer><span>← / → change view &nbsp; · &nbsp; in game press backquote, then <code>cheats on</code></span><span>resume with <code>time speed 1</code><code>weather auto</code></span></footer>
+<section><span>sky references</span><a href="https://polyhaven.com/a/rogland_sunset">rogland sunset</a><a href="https://polyhaven.com/a/rogland_clear_night">rogland clear night</a><a href="https://docs.unity3d.com/6000.0/Documentation/Manual/shader-skybox-procedural.html">unity procedural sky</a></section>
+<script>
+const data=[
+ ['day','afternoon','15:00','clear'],
+ ['mist','mist','15:00','fog 0.24'],
+ ['fog','fog','15:00','fog 0.85'],
+ ['drizzle','drizzle','15:00','rain 0.27'],
+ ['rain','rain','15:00','rain 0.6'],
+ ['storm','storm','15:00','storm'],
+ ['dusk','dusk','17:36','clear'],
+ ['after','twilight','18:36','clear'],
+ ['night','night','00:00','clear'],
+ ['lowBeam','low beams','00:00','clear','tap L'],
+ ['highBeam','high beams','00:00','clear','hold L'],
+ ['stormBeam','night storm','00:00','storm','hold L'],
+ ['dawn','sunrise','06:56','clear','on foot'],
+ ['moon','moon','00:00','clear','on foot']
+];
+const nav=document.querySelector('nav');
+let current=0;
+function pick(n){
+ current=(n+data.length)%data.length;
+ const [file,caption,time,front,note]=data[current];
+ Array.from(nav.children).forEach((b,k)=>b.setAttribute('aria-pressed',k===current));
+ const shot=document.querySelector('#shot');
+ shot.src=file+'.png';
+ shot.alt=caption+' in the test world';
+ document.querySelector('#clock').textContent=caption+'  /  '+time+(note?'  ·  '+note:'');
+ const out=document.querySelector('#commands');
+ out.replaceChildren();
+ for(const command of ['time '+time,'weather '+front]){
+   const code=document.createElement('code');
+   code.textContent=command;
+   out.append(code);
+ }
+}
+data.forEach(([,label],i)=>{
+ const btn=document.createElement('button');
+ btn.textContent=label;
+ btn.onclick=()=>pick(i);
+ nav.append(btn);
+});
+document.onkeydown=e=>{
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+   e.preventDefault();
+   pick(current+(e.key==='ArrowRight'?1:-1));
+   nav.children[current].focus();
+ }
+};
+pick(0);
+</script>
+</html>

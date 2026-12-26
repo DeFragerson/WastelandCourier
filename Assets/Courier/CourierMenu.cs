@@ -7,15 +7,17 @@ namespace Courier
     // Drawing and pointer hit tests share the same 1280 x 720 canvas.
     public sealed class CourierMenu
     {
-        enum Page { Road, Main, Pause, Settings, Map, Journal }
+        enum Page { Road, Main, Pause, Settings, Map, Journal, Console }
         Page page;
         readonly HaulTrial game;
         readonly FootMode foot;
         readonly RouteMap map=new();
         readonly JournalPage journal;
         readonly SettingsPage settings;
+        readonly FieldConsole console;
+        public bool Cheats => console.Enabled;
         readonly TerminalDisplay terminal=new();
-        static readonly Rect Hint=new(26,581,438,115);
+
         static readonly Rect CloseTabs=new(1110,25,124,40);
         int focus, hoverTab=-1;
         Vector2 pointer;
@@ -27,12 +29,13 @@ namespace Courier
         public bool CoversWorld => Title || Tabs;
         string Key(Bind command) => game.Keys.Name(command,HaulTrial.UsingPad);
 
-        public CourierMenu(HaulTrial world,FootMode pedestrian,bool startInWorld)
+        public CourierMenu(HaulTrial world,FootMode pedestrian,bool startInWorld,bool cheats)
         {
             game=world;
             foot=pedestrian;
             page=startInWorld?Page.Road:Page.Main;
             settings=new SettingsPage(game.Keys);
+            console=new FieldConsole(game.Weather.Forecast,cheats);
             journal=new JournalPage(game.Journal,game.State.player.journalUnlocks)
                 { SelectedId=game.State.player.journalSelection };
             game.State.player.journalSelection=journal.SelectedId;
@@ -40,6 +43,7 @@ namespace Courier
 
         public void Dispose()
         {
+            console.Close();
             terminal.Dispose();
         }
 
@@ -50,6 +54,7 @@ namespace Courier
             focus=0;
             hoverTab=-1;
             if(page==Page.Settings) settings.Enter();
+            if(page==Page.Map) map.Enter();
             if(wasOpen!=Open) game.Freeze(Open);
         }
 
@@ -77,9 +82,25 @@ namespace Courier
         // Returning true consumes the transition frame as well as the page.
         public bool Tick(Keyboard k,Gamepad pad)
         {
+            if(page==Page.Console)
+            {
+                if((k!=null && (k.backquoteKey.wasPressedThisFrame || k.escapeKey.wasPressedThisFrame)) ||
+                   (pad!=null && (pad.startButton.wasPressedThisFrame || pad.buttonEast.wasPressedThisFrame)))
+                {
+                    console.Close();
+                    Change(Page.Road);
+                }
+                else console.Tick(k);
+                return true;
+            }
             if(!Open)
             {
-                if((k!=null && k.escapeKey.wasPressedThisFrame) || (pad!=null && pad.startButton.wasPressedThisFrame))
+                if(k!=null && k.backquoteKey.wasPressedThisFrame)
+                {
+                    console.Open(k);
+                    Change(Page.Console);
+                }
+                else if((k!=null && k.escapeKey.wasPressedThisFrame) || (pad!=null && pad.startButton.wasPressedThisFrame))
                     Change(Page.Pause);
                 else if(game.Keys.Pressed(Bind.Journal)) Change(Page.Journal);
                 else if(game.Keys.Pressed(Bind.Map) || (k!=null && k.tabKey.wasPressedThisFrame)) Change(Page.Map);
@@ -104,6 +125,7 @@ namespace Courier
                 if(nav.next || shoulder) Change(page==Page.Map?Page.Journal:Page.Map);
                 else if(!nav.click && game.Keys.Pressed(Bind.Map)) Change(page==Page.Map || HaulTrial.UsingPad?Page.Road:Page.Map);
                 else if(!nav.click && game.Keys.Pressed(Bind.Journal)) Change(page==Page.Journal?Page.Road:Page.Journal);
+                else if(page==Page.Map && map.Tick(nav)) return true;
                 else if(nav.horizontal!=0) Change(page==Page.Map?Page.Journal:Page.Map);
                 else if(page==Page.Journal)
                 {
@@ -143,22 +165,20 @@ namespace Courier
 
         void Controls()
         {
-            Fill(Hint,new Color32(3,15,9,226));
-            Fill(new Rect(Hint.x,Hint.y,2,Hint.height),Green);
             void Pair(float y,string a,string label,string b,string other)
             {
-                terminal.Print(40,y,Mathf.Clamp(194/a.Length,10,14),a,Green,124);
-                terminal.Print(171,y,14,label,Bright);
-                terminal.Print(250,y,Mathf.Clamp(162/b.Length,10,14),b,Green,106);
-                terminal.Print(365,y,14,other,Bright);
+                terminal.Print(36,y,Mathf.Clamp(227/a.Length,10,17),a,Green,139);
+                terminal.Print(182,y,17,label,Bright);
+                terminal.Print(297,y,Mathf.Clamp(211/b.Length,10,17),b,Green,130);
+                terminal.Print(433,y,17,other,Bright);
             }
             string Duo(Bind a,Bind b)=>Key(a)+" / "+Key(b);
             bool pad=HaulTrial.UsingPad;
-            Pair(597,Duo(Bind.Gas,Bind.Brake),"pedals",pad?"ls":Duo(Bind.Left,Bind.Right),"steer");
-            Pair(617,Duo(Bind.Downshift,Bind.Upshift),"gears",Key(Bind.Handbrake),"handbrake");
-            Pair(637,Key(Bind.Vehicle),"get out",Key(Bind.Map),"map");
-            Pair(657,pad?Key(Bind.Cycle):Key(Bind.Empty)+" "+Key(Bind.Single)+" "+Key(Bind.Stack),"load",Key(Bind.Journal),"journal");
-            Pair(677,Key(Bind.Reset),"restart",pad?"start":"esc","menu");
+            Pair(578,Duo(Bind.Gas,Bind.Brake),"pedals",pad?"ls":Duo(Bind.Left,Bind.Right),"steer");
+            Pair(603,Duo(Bind.Downshift,Bind.Upshift),"gears",Key(Bind.Handbrake),"handbrake");
+            Pair(628,Key(Bind.Vehicle),"get out",Key(Bind.Map),"map");
+            Pair(653,pad?Key(Bind.Cycle):Key(Bind.Empty)+" "+Key(Bind.Single)+" "+Key(Bind.Stack),"load",Key(Bind.Journal),"journal");
+            Pair(678,Key(Bind.Reset),"restart",pad?"start":"esc","menu");
         }
 
         void Pause()
@@ -195,16 +215,14 @@ namespace Courier
             else journal.Draw(terminal);
         }
 
-        Rect Interaction()
+        void Interaction()
         {
             if(foot.Hands.OverTruck)
             {
                 string text="press ["+Key(Bind.Vehicle)+"] to enter truck";
-                float width=text.Length*9+30;
-                Rect plate=new(640-width/2,391,width,35);
-                Fill(plate,new Color32(3,15,9,231));
-                terminal.Center(640,plate.center.y,15,text,Bright,width);
-                return plate;
+                float width=text.Length*11+30;
+                terminal.Center(640,408,17,text,Bright,width);
+                return;
             }
             // Aim assistance is deliberately confined to loose objects.
             // The dot lights only when the centre ray can actually pick one up.
@@ -225,7 +243,6 @@ namespace Courier
                 Fill(new Rect(637,357,6,6),Ink);
                 Fill(new Rect(638,358,4,4),Bright);
             }
-            return new Rect(627,347,26,26);
         }
 
         public void Draw()
@@ -235,25 +252,38 @@ namespace Courier
             var color=GUI.color;
             var offset=Open || foot.Walking ? Offset : new Vector2(0,Screen.height-720*Scale);
             var scale=Scale;
-            var screen=new Rect(0,0,Screen.width,Screen.height);
-            var local=Hint;
-            if(Open) Fill(screen,CoversWorld?Ink:new Color32(1,10,5,187));
-            GUI.matrix=Matrix4x4.TRS(offset,Quaternion.identity,new Vector3(scale,scale,1));
-            if(Title)
+            var screen=new Rect(0,0,Width,Height);
+            var raster=Matrix4x4.Scale(new Vector3((float)Width/Screen.width,(float)Height/Screen.height,1));
+            terminal.Begin(!Open);
+            try
             {
-                terminal.Logo();
-                Button(0,"test world");
-                Button(1,"exit");
+                if(Open && page!=Page.Console) Fill(screen,CoversWorld?Ink:new Color32(1,10,5,187));
+                GUI.matrix=raster *
+                    Matrix4x4.TRS(offset,Quaternion.identity,new Vector3(scale,scale,1));
+                if(Title)
+                {
+                    terminal.Logo();
+                    Button(0,"test world");
+                    Button(1,"exit");
+                }
+                else if(page==Page.Console) console.Draw(terminal);
+                else if(Tabs) FieldTabs();
+                else if(page==Page.Settings) settings.Draw(terminal);
+                else if(page==Page.Pause) Pause();
+                else if(foot.Walking) Interaction();
+                else Controls();
+                if(page==Page.Console) terminal.Scan(new Rect(46,34,1188,297));
+                else if(Open)
+                {
+                    GUI.matrix=Matrix4x4.identity;
+                    terminal.Scan(screen);
+                }
             }
-            else if(Tabs) FieldTabs();
-            else if(page==Page.Settings) settings.Draw(terminal);
-            else if(page==Page.Pause) Pause();
-            else if(foot.Walking) local=Interaction();
-            else Controls();
-            GUI.matrix=old;
-            var area=Open?screen:new Rect(offset.x+local.x*scale,offset.y+local.y*scale,local.width*scale,local.height*scale);
-            terminal.Scan(area,scale);
-            GUI.color=color;
+            finally
+            {
+                terminal.End(old);
+                GUI.color=color;
+            }
         }
     }
 }

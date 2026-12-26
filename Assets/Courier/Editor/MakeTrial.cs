@@ -56,10 +56,13 @@ public static class MakeTrial
         driver.isStarted = true;
         driver.driveType = DriveTypes.AWD;
         driver.currentGear = AutomaticGears.Drive;
-        driver.horsePower = 465;
+        // Scale the whole torque vs speed curve. FleetTruck.Fit then compensates
+        // for tire radius, preserving this reduction at the contact patch.
+        const float pace = .75f;
+        driver.horsePower = 465 * pace;
         driver.brakePower = 1460;
-        driver.maxForwardSpeed = 82;
-        driver.maxReverseSpeed = 16;
+        driver.maxForwardSpeed = 82 * pace;
+        driver.maxReverseSpeed = 16 * pace;
         driver.decelerationSpeed = .14f;
         driver.steeringSpeed = 4.2f;
         driver.maxSteerAngle = 30;

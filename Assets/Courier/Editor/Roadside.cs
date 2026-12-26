@@ -43,7 +43,7 @@ public sealed class Roadside
         try
         {
             landscape.Populate();
-            // Keep the scene diff small. RouteCapture excludes this root from its prop-free atlas.
+            // Keep the scene diff small by updating the scenery prefab in place.
             var asset=PrefabUtility.SaveAsPrefabAsset(landscape.origin.gameObject,Prefab);
             if(!asset) throw new Exception("Unable to create the roadside prefab.");
             var old=GameObject.Find(Root);
@@ -165,13 +165,20 @@ public sealed class Roadside
         var bounds=Model(name).sharedMesh.bounds;
         var size=bounds.size;
         float margin=Mathf.Sqrt(width*width+depth*depth)*.5f;
-        if(Verge(p)<(height>.38f?6.55f:5.3f)+margin) return;
+        float clearance=Verge(p)-margin;
+        if(clearance<(height>.38f?6.55f:5.3f)) return;
+        // Keep the gravel clusters, nudging their inner edges clear of the road.
+        if(clearance<6.1f)
+        {
+            var radial=p-new Vector2(32,Mathf.Clamp(p.y,-20,100));
+            p+=radial.normalized*Mathf.Sign(radial.magnitude-32)*(6.1f-clearance);
+        }
         // Centre asymmetric pivots on their intended footprint.
         Vector3 scale=new(width/size.x,height/bounds.max.y,depth/size.z);
         var offset=Quaternion.Euler(0,yaw,0)*Vector3.Scale(bounds.center,scale);
         var rock=Place(name,p-new Vector2(offset.x,offset.z),scale,yaw,hue,
             Mathf.Max(.035f,height*(variant==6?.22f:.09f)),height>.16f);
-        if(height>.38f) Solid(rock);
+        Solid(rock);
         stones++;
     }
 

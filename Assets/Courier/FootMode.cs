@@ -12,7 +12,9 @@ namespace Courier
         RigidbodyConstraints free;
         CharacterController walker;
         Camera view;
-        float driveFov, yaw, pitch, fall;
+        const float Gravity = 21f, JumpHeight = .98f;
+        float driveFov, yaw, pitch, verticalSpeed, jumpBuffer, groundGrace;
+        Vector3 stride;
         bool captured, momentary, menuOpen = true, focused = true;
         int ignoreThrough;
         public Vector2 DriveDelta { get; private set; }
@@ -27,7 +29,8 @@ namespace Courier
             player.position=Walking?walker.transform.position:truck.position;
             player.yaw=Walking?Mathf.Repeat(yaw,360):truck.rotation.eulerAngles.y;
             player.pitch=Walking?pitch:0;
-            player.verticalSpeed=Walking?fall:0;
+            player.grounded=Walking && walker.isGrounded;
+            player.verticalSpeed=Walking?verticalSpeed:0;
             Hands.Observe(player);
             player.holdToCarry=Hands.Holding && momentary;
         }
@@ -74,6 +77,7 @@ namespace Courier
         {
             captured = value;
             DriveDelta = Vector2.zero;
+            jumpBuffer = 0;
             // Discard pointer motion from menus and the lock-to-centre warp.
             ignoreThrough = Time.frameCount + 1;
             Cursor.lockState = value ? CursorLockMode.Locked : CursorLockMode.None;
@@ -120,7 +124,8 @@ namespace Courier
             }
             walker.transform.position = feet;
             walker.enabled = true;
-            fall = 0;
+            verticalSpeed = groundGrace = jumpBuffer = 0;
+            stride = Vector3.zero;
             var look = truck.transform.TransformPoint(0,1.45f,.31f) - feet;
             yaw = Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg;
             pitch = 5;
@@ -145,6 +150,29 @@ namespace Courier
         void PositionCamera()
         {
             view.transform.SetPositionAndRotation(walker.transform.position + Vector3.up*1.68f, Quaternion.Euler(pitch,yaw,0));
+        }
+
+        void Walk(Vector3 desired, bool jump, float dt)
+        {
+            bool grounded = walker.isGrounded;
+            // A tap just before landing or just after leaving a ledge still counts.
+            // Consume both windows on launch so holding jump cannot launch again.
+            jumpBuffer = jump ? .11f : Mathf.Max(0, jumpBuffer - dt);
+            groundGrace = grounded ? .085f : Mathf.Max(0, groundGrace - dt);
+            if (jumpBuffer > 0 && groundGrace > 0)
+            {
+                verticalSpeed = Mathf.Sqrt(2 * Gravity * JumpHeight);
+                jumpBuffer = groundGrace = 0;
+            }
+
+            stride = grounded ? desired : Vector3.MoveTowards(stride, desired, 13f * dt);
+            // Integrate the arc using mean velocity. The small downwards move
+            // used to follow slopes is contact pressure, not falling speed.
+            float next = Mathf.Max(-25f, verticalSpeed - Gravity * dt);
+            float up = grounded && verticalSpeed <= 0 ? -3f : (verticalSpeed + next) * .5f;
+            var hits = walker.Move((stride + Vector3.up * up) * dt);
+            bool blocked = (hits & (next > 0 ? CollisionFlags.Above : CollisionFlags.Below)) != 0;
+            verticalSpeed = blocked ? 0 : next;
         }
 
         public void Tick()
@@ -190,9 +218,7 @@ namespace Courier
             move = Vector2.ClampMagnitude(move,1);
             var velocity = Quaternion.Euler(0,yaw,0) * new Vector3(move.x,0,move.y);
             velocity *= Hands.Holding ? Mathf.Lerp(3.85f,1.85f,Mathf.Clamp01(Hands.Mass/110)) : 4.15f;
-            fall = walker.isGrounded ? -3 : Mathf.Max(-25,fall - 21 * dt);
-            velocity.y = fall;
-            walker.Move(velocity*dt);
+            Walk(velocity,keys.Pressed(Bind.Jump),dt);
             PositionCamera();
             bool press = keys.Pressed(Bind.Grab);
             bool down = keys.Held(Bind.Grab);

@@ -17,6 +17,46 @@ namespace Courier
         readonly Texture2D sweep=Texture(1,256);
         readonly Texture2D emblem=Texture(184,88);
         GUIStyle style;
+        readonly Font strong=Resources.Load<Font>("LiberationMono-Bold");
+        public const int Width=840, Height=450;
+        readonly Material ink=UnityEngine.Rendering.CoreUtils.CreateEngineMaterial(Resources.Load<Shader>("Terminal"));
+        RenderTexture previous;
+        bool hud;
+        readonly RenderTexture display = new(Width,Height,0,RenderTextureFormat.ARGB32)
+        {
+            name="Terminal", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp,
+            hideFlags=HideFlags.DontSave
+        };
+
+        readonly RenderTexture printed=new(Width,Height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear)
+        {
+            name="Terminal ink", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp,
+            hideFlags=HideFlags.DontSave
+        };
+
+        public void Begin(bool inWorld)
+        {
+            hud=inWorld;
+            previous=RenderTexture.active;
+            RenderTexture.active=display;
+            // IMGUI caches its projection. Refresh it at each target switch.
+            GUI.matrix=Matrix4x4.identity;
+            GL.Clear(false,true,Color.clear);
+        }
+
+        public void End(Matrix4x4 original)
+        {
+            int level=HaulTrial.Options.dithering;
+            if(level>0)
+            {
+                ink.SetFloat("_DitherLevel",level);
+                Graphics.Blit(display,printed,ink);
+            }
+            RenderTexture.active=previous;
+            GUI.matrix=original;
+            GUI.color=Color.white;
+            GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),level>0?printed:display);
+        }
 
         static Texture2D Texture(int w,int h) => new(w,h,TextureFormat.RGBA32,false)
             { wrapMode=TextureWrapMode.Repeat, filterMode=FilterMode.Bilinear, hideFlags=HideFlags.DontSave };
@@ -61,6 +101,9 @@ namespace Courier
 
         public void Dispose()
         {
+            Object.Destroy(display);
+            Object.Destroy(printed);
+            UnityEngine.Rendering.CoreUtils.Destroy(ink);
             Object.Destroy(lines);
             Object.Destroy(sweep);
             Object.Destroy(emblem);
@@ -77,10 +120,19 @@ namespace Courier
         {
             style ??= new GUIStyle(GUI.skin.label)
                 { font=Font, padding=new RectOffset(), wordWrap=false, clipping=TextClipping.Clip, richText=false };
+            style.font=hud ? strong : Font;
             style.fontSize=size;
             style.alignment=anchor;
             // IMGUI labels linearize their colors again in a linear project.
             // Compensate to keep the dim prompts at their designed contrast.
+            if(hud)
+            {
+                style.normal.textColor=Ink;
+                GUI.Label(new Rect(x+1.6f,y-size+1.6f,width,2*size),caption,style);
+                GUI.Label(new Rect(x-1.6f,y-size+1.6f,width,2*size),caption,style);
+                GUI.Label(new Rect(x,y-size-1.6f,width,2*size),caption,style);
+                c=Color.Lerp(c,Color.white,.32f);
+            }
             style.normal.textColor=QualitySettings.activeColorSpace==ColorSpace.Linear ? c.gamma : c;
             GUI.Label(new Rect(x,y-size,width,2*size),caption,style);
         }
@@ -94,11 +146,11 @@ namespace Courier
             Center(640,348,34,"wasteland courier",Bright);
         }
 
-        public void Scan(Rect area,float scale)
+        public void Scan(Rect area)
         {
             GUI.color=Color.white;
             double t=Time.unscaledTimeAsDouble;
-            float pitch=Mathf.Max(3,3*scale);
+            const float pitch=3;
             GUI.DrawTextureWithTexCoords(area,lines,
                 new Rect(0,(float)(t*.52%1),1,area.height/pitch));
             GUI.DrawTextureWithTexCoords(area,sweep,

@@ -5,6 +5,7 @@ Shader "Courier/Clay Surface"
         [MainTexture] _BaseMap("Albedo",2D)="white"{}
         [MainColor] _BaseColor("Pigment",Color)=(1,1,1,1)
         _Finish("Cells, pigment variation, sheen, rim",Vector)=(18,.08,.038,.044)
+        _Bulb("Lamp face",Float)=0
     }
     SubShader
     {
@@ -15,6 +16,7 @@ Shader "Courier/Clay Surface"
             float4 _BaseMap_ST;
             half4 _BaseColor;
             float4 _Finish;
+            half _Bulb;
         CBUFFER_END
         struct Geometry
         {
@@ -55,6 +57,7 @@ Shader "Courier/Clay Surface"
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            float4 _CourierLight;
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
 
@@ -96,6 +99,8 @@ Shader "Courier/Clay Surface"
                 half body = saturate((_Finish.w - .007h)*32);
                 pigment = lerp(pigment,sqrt(max(pigment,0))*.87h,body*.16h);
                 pigment *= 1 + Mottle(i.model);
+                half wet=_CourierLight.w*saturate(n.y*1.3);
+                pigment *= 1-wet*.25h;
 
                 InputData inputData = (InputData)0;
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
@@ -117,8 +122,21 @@ Shader "Courier/Clay Surface"
                 half edge = 1-saturate(dot(n,view));
                 half3 rim = edge*edge * _Finish.w * half3(.84,.91,1);
                 half3 color = (pigment*bounce + rim) * ao.indirectAmbientOcclusion;
+                color *= _CourierLight.rgb;
                 color += direct * (.812h * ao.directAmbientOcclusion);
-                return half4(color,1);
+                // Brief stepped glints on the upward faces hit by drops.
+                if(wet>.001h)
+                {
+                    float2 cell=i.world.xz*2;
+                    float phase=frac(Pigment(float3(floor(cell),1))+_Time.y*1.89);
+                    float2 jitter=float2(Pigment(float3(floor(cell),2)),Pigment(float3(floor(cell),3)));
+                    float2 d=abs(frac(cell)-.5-.29*jitter);
+                    float ring=abs(max(d.x,d.y)-phase*.86);
+                    half flash=step(ring,.04)*step(phase,.19*wet)*smoothstep(.01,.26,wet);
+                    float range=distance(_WorldSpaceCameraPos,i.world);
+                    color+=flash*(1-smoothstep(6,19,range))*(1-phase*4)*half3(.16,.20,.23);
+                }
+                return half4(color+pigment*_Bulb,1);
             }
             ENDHLSL
         }

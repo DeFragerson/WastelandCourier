@@ -1,0 +1,29 @@
+JUMP INPUT kb=True live=True enabled=True time=1
+JUMP OK vehicle state
+JUMP OK walk state
+JUMP OK apex at 30 fps = 0.980m, flights=1, final y=0.025, pad=False
+JUMP OK apex at 60 fps = 0.980m, flights=1, final y=0.025, pad=False
+JUMP OK apex at 120 fps = 0.980m, flights=1, final y=0.025, pad=True
+JUMP OK handbrake independent
+JUMP OK old key disabled
+JUMP OK custom key launch
+JUMP OK jump state round trip
+JUMP OK pause mid-jump
+JUMP OK resume to ground
+JUMP OK head clearance clip = 0.235m
+JUMP OK 70kg crate picked up
+JUMP OK launch with loaded hands
+JUMP OK truck blocked while carrying
+JUMP OK land with cargo
+JUMP OK jump to truck resets
+JUMP OK re-exit grounded
+JUMP OK pre-landing tap accepted
+JUMP OK buffer consumed only once
+JUMP OK stand on ledge
+JUMP OK ledge grace at 2 frames, speed=6.07
+JUMP OK return from ledge
+JUMP OK stand on ledge
+JUMP OK ledge grace at 9 frames, speed=-3.50
+JUMP OK return from ledge
+JUMP OK jump carries walking momentum
+JUMP DONE 0
