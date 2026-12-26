@@ -2,7 +2,7 @@
 
 ## Resume
 
-- NOW playable v0.8 on main. Owner pausing. No pending implementation request. Check `git status -sb` + `git log -1 --oneline`. Previous v0.7 = `4e402e1`.
+- NOW playable v0.8 = `d6b5d35` on main. Previous v0.7 = `4e402e1`. Owner pausing. Check `git status -sb` + `git log -2 --oneline` before resuming.
 - READ [README](README.md) play / build / QA. [prompt](prompt.md) original vision, setup handoff historical. Owner wants short agent notes here. Update after changes.
 - AIM quiet delivery, weight + momentum, readable loose cargo. Keep third-person chase / first-person walk, muted matte low-poly PS1 / PICO-8 world, green lowercase terminal, minimal HUD. Keep current 15% bed assist as baseline.
 - SCOPE test loop only. No save/load or pref persistence. Save stays disabled. Two sample journal entries. No jobs, cargo damage, upgrades, lightning or anomalies yet.
@@ -58,8 +58,14 @@
 - CREDITS [truck](Assets/Courier/Fleet/CREDITS.md) · [depot](Assets/Courier/Depot/Sources.txt) · [verge](Assets/Courier/Verge/CREDITS.md) · [mono](Assets/Courier/LiberationMono-License.txt).
 - PATCH AK MapEditor/Scripts/{BezierCurveDrawer,TrafficLineDrawer,RoadEditor}.cs UNITY_EDITOR guards for Linux. Recheck on vendor update.
 
+## Import notes
+
+- FRESH Unity 6000.7.1f1 can reserialize template files in Assets/Settings + ProjectSettings during import/build. Check diffs separately from authored changes. [Isolated checks](README.md#verify-a-revision) keep that churn out of the working copy.
+- LEGACY 4 unresolved GUIDs inherited from v0.7 Ezereal demo. TMP font + material share one GUID on disabled Canvas / Overlay Canvas. Courier terminal uses bundled Liberation Mono. Truck engine, tire and bump clips absent. EzerealSoundController.useSounds = false. Four suspension detectors still have silent sources. Assign clips + wire engine / tire sources before enabling truck audio. Rain audio independent.
+
 ## Verification
 
+- REPRO `d6b5d35` exported from Git index, empty Library. Six editor checks + 11 drive cases incl. sweep, Linux rebuild OK. Fresh player → test world → cheats on → 17:30 / fog 25% → night / rain 60% → grip 85%, headlights + map OK. No temp QA scripts needed to build.
 - QA closed project or copy, Editor binary -batchmode -nographics -quit -projectPath "$PWD" -executeMethod DriveCheck.Run -sweep -logFile /tmp/haul.log. -undamped / -fullDamping comparisons. Swap method + omit -sweep for ViewCheck.Run, StateCheck.Run, WeatherCheck.Run, RegionCheck.Run, GripBench.Run, MakeTrial.BuildLinux.
 - PASS StateCheck IDs + JSON round trips. RegionCheck held/outside exempt. GripBench mass response. 441 m laps 25 km/h empty/single/full. 15% stack retained 4/4 through 40, 2/4 at 45–55. Builds/QA/{drive-results,bed-region,grip-mass}.txt.
 - PASS ViewCheck 883 samples clear ≥6 m from centre, camera at 30/60/120 Hz + occlusion. Fresh project copy rebuild passed. Linux KB/mouse + pad orbit, return during acceleration, steer independently, F, menu capture, resolution and preview, cargo. Builds/QA/Render/*.txt. Test probes excluded.
