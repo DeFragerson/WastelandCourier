@@ -1,18 +1,11 @@
-using System;
 using System.Linq;
 using Courier;
-using UnityEditor.SceneManagement;
+using static TrialCheck;
 using UnityEngine;
-using Object=UnityEngine.Object;
 
 // Isolated, repeatable batch checks. Never open a user's scene for these tests.
 public static class WeatherCheck
 {
-    static void Require(bool ok,string message)
-    {
-        if(!ok) throw new InvalidOperationException(message);
-    }
-
     public static void Run()
     {
         Require(Application.isBatchMode,"Run WeatherCheck in batch mode.");
@@ -79,21 +72,17 @@ public static class WeatherCheck
         }
         Debug.Log($"WEATHER OK 80 transitions, rain={rain} storms={storm} fog={fog}, replay + clock + console lock");
 
-        var mode=Physics.simulationMode;
-        Physics.simulationMode=SimulationMode.Script;
-        try
+        Simulate(() =>
         {
             float dry=Corner(1), wet=Corner(new Weather{rain=.5f}.Grip);
             Debug.Log($"WEATHER TURN dry={dry:F3} wet={wet:F3} degrees peak sideslip");
             Require(wet>dry,"Rain did not increase sideslip.");
-        }
-        finally { Physics.simulationMode=mode; }
+        });
     }
 
     static float Corner(float ratio)
     {
-        EditorSceneManager.OpenScene("Assets/Scenes/HaulTest.unity");
-        var trial=Object.FindAnyObjectByType<HaulTrial>();
+        var trial = OpenTrial();
         var car=trial.driver.vehicleRB;
         var wheels=car.GetComponentsInChildren<WheelCollider>();
         var tires=new RoadGrip(car);

@@ -1,46 +1,42 @@
 using System;
 using System.Linq;
-using System.Reflection;
 using UnityEngine;
-using UnityEditor.SceneManagement;
-using Ezereal;
+using static TrialCheck;
+using Courier;
 
 // Edit-mode simulation for isolated batch runs only.
 [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
 public static class DriveCheck
 {
-    const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
     const float length = TestTrack.Length;
-    static Vector3 Road(float s) => TestTrack.Center(s);
+    static bool Flag(string option) => Environment.GetCommandLineArgs().Contains(option);
 
     public static void Run()
     {
-        if (!Application.isBatchMode) throw new InvalidOperationException("Run DriveCheck in batch mode only.");
-        var prev = Physics.simulationMode;
-        Physics.simulationMode = SimulationMode.Script;
-        try {
+        Require(Application.isBatchMode, "Run DriveCheck in batch mode only.");
+        Simulate(() =>
+        {
             Drive(0, false);
             Drive(1, false);
             Drive(4, false);
             Drive(4, true);
-            if (Environment.GetCommandLineArgs().Contains("-sweep"))
+            if (Flag("-sweep"))
                 foreach (int speed in new[] {20,30,35,40,45,50,55}) Drive(4, false, speed);
-        } finally { Physics.simulationMode = prev; }
+        });
     }
 
     static void Drive(int keep, bool fast, int targetKmh = 25)
     {
-        EditorSceneManager.OpenScene("Assets/Scenes/HaulTest.unity");
-        var trial = UnityEngine.Object.FindAnyObjectByType<Courier.HaulTrial>();
+        var trial = OpenTrial();
         var driver = trial.driver;
         var body = driver.vehicleRB;
-        var region = Courier.BedResistance.Bind(body,null);
-        bool damped = !Environment.GetCommandLineArgs().Contains("-undamped");
+        var region = BedResistance.Bind(body,null);
+        bool damped = !Flag("-undamped");
         float bounce = 0, peakRise = 0;
-        if (Environment.GetCommandLineArgs().Contains("-fullDamping")) region.strengthPercent = 100;
+        if (Flag("-fullDamping")) region.strengthPercent = 100;
         var bodies = trial.crates;
-        if (bodies.Length != 4 || bodies.Any(b=>!b || b.isKinematic || b.transform.IsChildOf(body.transform)))
-            throw new InvalidOperationException("Expected four loose cargo bodies.");
+        Require(bodies.Length == 4 && bodies.All(b=>b && !b.isKinematic && !b.transform.IsChildOf(body.transform)),
+            "Expected four loose cargo bodies.");
         foreach (var extra in bodies.Skip(keep)) UnityEngine.Object.DestroyImmediate(extra.gameObject);
         var cargo = bodies.Take(keep).ToArray();
         body.interpolation = RigidbodyInterpolation.None;
@@ -59,7 +55,6 @@ public static class DriveCheck
         float firstLoss = -1, peakSway = 0, maxTilt = 0, stopped = 0, steerAngle = 0;
         int aboard = cargo.Length;
         bool done = false;
-        Physics.SyncTransforms();
         var initial = cargo.Select(b=>body.transform.InverseTransformPoint(b.worldCenterOfMass)).ToArray();
         for (int i = 0; i * dt < 110f; ++i)
         {
@@ -69,7 +64,7 @@ public static class DriveCheck
             for(int j = -8; j <= 12; ++j)
             {
                 float u = s+j*0.1f;
-                Vector3 delta = Road(u)-pos;
+                Vector3 delta = TestTrack.Center(u)-pos;
                 float e = delta.x*delta.x + delta.z*delta.z;
                 if(e < best) { best=e; nearest=u; }
             }
@@ -82,11 +77,11 @@ public static class DriveCheck
             if (s >= next)
             {
                 Debug.Log($"{tag} s={s:F1} pos={pos:F2} kmh={v*3.6f:F1} on={aboard} offset={Mathf.Sqrt(best):F2} steer={steerAngle:F1} ground={driver.frontLeftWheelCollider.isGrounded}/{driver.rearRightWheelCollider.isGrounded}");
-                if (s>=next) next = s<10 ? 25 : next+25;
+                next = s<10 ? 25 : next+25;
             }
             if (s >= length-0.2f || best > 100 || pos.y < -2 || maxTilt>80 || (i*dt>6 && s<1)) break;
             float ahead = Mathf.Clamp(v*0.65f+3,6,15);
-            Vector3 aim = Quaternion.Inverse(body.rotation)*(Road(s+ahead) - pos);
+            Vector3 aim = Quaternion.Inverse(body.rotation)*(TestTrack.Center(s+ahead) - pos);
             float steer = Mathf.Atan2(2*3.05f*aim.x, Mathf.Max(1,aim.x*aim.x+aim.z*aim.z))*Mathf.Rad2Deg;
             float factor = 1-Mathf.InverseLerp(20,driver.maxForwardSpeed,v*3.6f);
             float request = Mathf.Clamp(steer/Mathf.Max(factor,0.1f), -driver.maxSteerAngle,driver.maxSteerAngle);
@@ -117,7 +112,7 @@ public static class DriveCheck
             for (int n=0;n<cargo.Length;n++)
             {
                 Vector3 p = Quaternion.Inverse(body.rotation)*(cargo[n].worldCenterOfMass-body.position);
-                if (Courier.CargoHands.InsideBed(p))
+                if (BedResistance.Contains(p))
                 {
                     aboard++;
                     if (s >= 22 && s < 67)

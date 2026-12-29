@@ -8,7 +8,9 @@ using Courier;
 
 public static class MakeTrial
 {
-    const string Path = "Assets/Scenes/HaulTest.unity";
+    internal const string ScenePath = "Assets/Scenes/HaulTest.unity";
+    internal const string SunName = "Afternoon sun", CameraName = "Main Camera";
+
     static GameObject Spawn(string path)
     {
         var go = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(path));
@@ -18,16 +20,6 @@ public static class MakeTrial
             GameObjectUtility.RemoveMonoBehavioursWithMissingScript(t.gameObject);
         return go;
     }
-    static T Save<T>(T asset,string name) where T : Object
-    {
-        string file = "Assets/Courier/"+name;
-        var current = AssetDatabase.LoadAssetAtPath<T>(file);
-        if (!current) { AssetDatabase.CreateAsset(asset,file); return asset; }
-        EditorUtility.CopySerialized(asset,current);
-        EditorUtility.SetDirty(current);
-        Object.DestroyImmediate(asset);
-        return current;
-    }
 
     [MenuItem("Courier/Rebuild HaulTest scene")]
     public static void Make()
@@ -36,7 +28,7 @@ public static class MakeTrial
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
         TestTrack.Create();
         Roadside.Create();
-        var light = new GameObject("Afternoon sun").AddComponent<Light>();
+        var light = new GameObject(SunName).AddComponent<Light>();
         light.type = LightType.Directional;
         light.color = new Color(1,.923f,.81f);
         light.intensity = 1.65f;
@@ -82,7 +74,7 @@ public static class MakeTrial
         }
         FleetTruck.Fit(car,driver);
         BedResistance.Bind(body,null);
-        var view = new GameObject("Main Camera",typeof(Camera),typeof(AudioListener));
+        var view = new GameObject(CameraName,typeof(Camera),typeof(AudioListener));
         view.tag = "MainCamera";
         var trial = view.AddComponent<HaulTrial>();
         trial.driver = driver;
@@ -93,10 +85,12 @@ public static class MakeTrial
         trial.chase.farClipPlane = 450;
         view.transform.position = new Vector3(0,5.2f,-9.8f);
         view.transform.LookAt(new Vector3(0,.74f,4.2f));
-        var friction = Save(new PhysicsMaterial("Crate") {staticFriction=.73f,dynamicFriction=.52f,bounciness=0},"Crate.physicMaterial");
+        var friction = BakeAssets.Save(new PhysicsMaterial("Crate") {
+            staticFriction=.73f,dynamicFriction=.52f,bounciness=0
+        },"Assets/Courier/Crate.physicMaterial");
         trial.crates = new Rigidbody[4];
         Material wood = null;
-        for (int i=0; i<4; i++)
+        for (int i=0; i<trial.crates.Length; i++)
         {
             var box = Spawn("Assets/Game Assets/Aegis77/Low Poly Wooden Crate/Prefabs/Wooden Crate.prefab");
             box.name = "Freight " + (i+1);
@@ -124,26 +118,32 @@ public static class MakeTrial
             {
                 if(!wood)
                 {
-                    wood = new Material(Shader.Find("Universal Render Pipeline/Lit")) {name="Timber"};
+                    wood = BakeAssets.Lit("Timber");
                     wood.SetTexture("_BaseMap",r.sharedMaterial.mainTexture);
                     wood.SetFloat("_Smoothness",.17f);
-                    wood = Save(wood,"Timber.mat");
+                    wood = BakeAssets.Save(wood,"Assets/Courier/Timber.mat");
                 }
                 r.sharedMaterial = wood;
             }
         }
         AssetDatabase.SaveAssets();
-        if(!EditorSceneManager.SaveScene(scene,Path)) throw new System.Exception("Scene save failed");
-        Debug.Log("BAKED "+Path);
+        if(!EditorSceneManager.SaveScene(scene,ScenePath)) throw new System.Exception("Scene save failed");
+        Debug.Log("BAKED "+ScenePath);
     }
-    public static void BuildLinux()
+    public static void BuildLinux() => BuildPlayer("Linux","HaulTest");
+
+    [MenuItem("Courier/Build Wasteland Courier for Linux")]
+    public static void BuildFrontier() => BuildPlayer("Frontier","WastelandCourier");
+
+    static void BuildPlayer(string folder,string product)
     {
-        var report = BuildPipeline.BuildPlayer(new[] {Path}, "Builds/Linux/HaulTest.x86_64",
+        string path="Builds/"+folder+"/";
+        var report = BuildPipeline.BuildPlayer(new[] {ScenePath}, path+product+".x86_64",
             BuildTarget.StandaloneLinux64, BuildOptions.None);
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             throw new System.Exception("Linux build failed. Check the build log.");
         System.IO.File.Copy("Assets/Courier/LiberationMono-License.txt",
-            "Builds/Linux/LiberationMono-License.txt", true);
+            path+"LiberationMono-License.txt", true);
         Debug.Log("BUILD OK");
     }
 }

@@ -13,6 +13,8 @@ namespace Courier
         public Color DistanceTint { get; private set; }
         public float Extinction { get; private set; }
         public Weather Current => Forecast.state.Current;
+        internal float TireScale { get; set; } = 1;
+        internal float Echo { get; set; }
         RoadGrip tires;
         Light sun;
         Material sky,previous;
@@ -46,7 +48,7 @@ namespace Courier
 
         void FixedUpdate()
         {
-            if(Forecast!=null) tires.Apply(Current.Grip);
+            if(Forecast!=null) tires.Apply(Current.Grip * TireScale);
         }
 
         void LateUpdate()
@@ -74,19 +76,33 @@ namespace Courier
             mist*=1-.26f*storm;
             DistanceTint=Color.Lerp(haze,mist,Mathf.Clamp01(cover*1.5f+weather.fog));
             Extinction=weather.fog*(.012f+.065f*weather.fog)+weather.rain*(.006f+.013f*storm);
+            // Local marsh light. The forecast, clock, rain and grip continue
+            // normally even while the instrument clock has lost its signal.
+            if(Echo>0)
+            {
+                var sea=new Color(.087f,.306f,.306f);
+                DistanceTint=Color.Lerp(DistanceTint,sea,Echo);
+                mist=Color.Lerp(mist,sea,Echo);
+                slate=Color.Lerp(slate,new Color(.044f,.14f,.19f),Echo);
+                cover=Mathf.Lerp(cover,1,Echo);
+                light=Mathf.Lerp(light,.36f,Echo);
+                Extinction=Mathf.Lerp(Extinction,.013f,Echo);
+            }
 
             if(sun)
             {
                 sun.transform.rotation=Quaternion.LookRotation(ray.y>=0 ? -ray : ray);
                 sun.color=Color.Lerp(p.direct,new Color(.77f,.83f,.93f),cover*.76f);
                 sun.intensity=p.power*(1-.86f*cover);
+                sun.intensity*=1-Echo*.84f;
                 sun.shadowStrength=1-.65f*cover;
             }
-            RenderSettings.ambientSkyColor=Color.Lerp(new Color(.68f,.75f,.82f),p.zenith,.48f*cover)*Mathf.Sqrt(light);
-            RenderSettings.ambientEquatorColor=Color.Lerp(new Color(.56f,.55f,.49f),p.horizon,.37f)*Mathf.Sqrt(light);
-            RenderSettings.ambientGroundColor=new Color(.36f,.31f,.27f)*Mathf.Sqrt(light);
-            Shader.SetGlobalVector(LightScale,new Vector4(light*(1-.49f*night),light*(1-.24f*night),
-                light*(1+.5f*night),weather.rain));
+            float ambient=Mathf.Sqrt(light);
+            RenderSettings.ambientSkyColor=Color.Lerp(new Color(.68f,.75f,.82f),p.zenith,.48f*cover)*ambient;
+            RenderSettings.ambientEquatorColor=Color.Lerp(new Color(.56f,.55f,.49f),p.horizon,.37f)*ambient;
+            RenderSettings.ambientGroundColor=new Color(.36f,.31f,.27f)*ambient;
+            Shader.SetGlobalVector(LightScale,new Vector4(light*(1-.49f*night)*(1-.58f*Echo),light*(1-.24f*night),
+                light*(1+.5f*night+.28f*Echo),weather.rain));
 
             drift+=new Vector2(.0032f,.00085f)*(dt*(1+cover+storm*2));
             if(sky.HasProperty("_Veil"))

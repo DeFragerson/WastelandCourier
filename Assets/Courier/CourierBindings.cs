@@ -9,8 +9,8 @@ namespace Courier
     // separate so that e.g. W can be used for both throttle and walking.
     public enum Bind
     {
-        Vehicle, Map, Journal, Reset, Empty, Single, Stack, Cycle,
-        Gas, Brake, Left, Right, Handbrake, Downshift, Upshift, Engine, SignalLeft, SignalRight, Hazards, Lights,
+        Vehicle, Map, Journal, Reset, Empty, Single, Stack, Cycle, Dispatch,
+        Gas, Brake, Left, Right, Handbrake, Downshift, Upshift, Engine, SignalLeft, SignalRight, Hazards, Lights, Winch,
         Forward, Backward, StrafeLeft, StrafeRight, Grab, Toggle, Rotate, Roll, Farther, Closer, Jump
     }
 
@@ -24,12 +24,8 @@ namespace Courier
             public readonly string label, desktop, gamepad, carAction;
             public Definition(Bind command,int section,string label,string desktop,string gamepad,string carAction=null)
             {
-                this.command=command;
-                this.section=section;
-                this.label=label;
-                this.desktop=desktop;
-                this.gamepad=gamepad;
-                this.carAction=carAction;
+                (this.command,this.section,this.label)=(command,section,label);
+                (this.desktop,this.gamepad,this.carAction)=(desktop,gamepad,carAction);
             }
         }
 
@@ -37,11 +33,12 @@ namespace Courier
             new(Bind.Vehicle,0,"enter / exit truck","f","rightStickPress"),
             new(Bind.Map,0,"map","m","leftStickPress"),
             new(Bind.Journal,0,"journal","j","rightShoulder"),
-            new(Bind.Reset,0,"restart course","r","select"),
+            new(Bind.Reset,0,"recovery / restart","r","select"),
             new(Bind.Empty,0,"empty bed","1",null),
             new(Bind.Single,0,"single crate","2",null),
             new(Bind.Stack,0,"stacked load","3",null),
-            new(Bind.Cycle,0,"cycle load",null,"buttonNorth"),
+            new(Bind.Cycle,0,"dispatch / cycle load",null,"buttonNorth"),
+            new(Bind.Dispatch,0,"dispatch / search","t",null),
 
             new(Bind.Gas,1,"accelerate","w","rightTrigger","Accelerate"),
             new(Bind.Brake,1,"brake","s","leftTrigger","Brake"),
@@ -55,6 +52,7 @@ namespace Courier
             new(Bind.SignalRight,1,"right indicator","e","dpad/right","RightTurnSignal"),
             new(Bind.Hazards,1,"hazards","h","dpad/down","HazardLights"),
             new(Bind.Lights,1,"lights / high beams","l","dpad/up","LowBeamLight"),
+            new(Bind.Winch,1,"winch (hold)","v","leftShoulder"),
 
             new(Bind.Forward,2,"walk forward","w",null),
             new(Bind.Backward,2,"walk back","s",null),
@@ -87,7 +85,7 @@ namespace Courier
                 var row=choices.Find(c=>c.action==id);
                 if(row==null)
                 {
-                    row=new BindingChoice {action=id, desktop=d.desktop, gamepad=d.gamepad};
+                    row=new BindingChoice {action=id};
                     choices.Add(row);
                 }
                 // JsonUtility can round-trip an absent string as "". Keep disabled
@@ -99,7 +97,7 @@ namespace Courier
         }
 
         static string RestoreSlot(string value,string fallback) =>
-            fallback==null ? null : string.IsNullOrEmpty(value) ? fallback : value;
+            fallback==null || string.IsNullOrEmpty(value) ? fallback : value;
 
         public string Path(Bind action,bool gamepad)
         {
@@ -107,8 +105,7 @@ namespace Courier
             return gamepad ? row.gamepad : row.desktop;
         }
 
-        public string Name(Bind action,bool gamepad) => Describe(Path(action,gamepad));
-        static string Describe(string path) => path switch
+        public string Name(Bind action,bool gamepad) => Path(action,gamepad) switch
         {
             null => "-",
             "buttonSouth"=>"a","buttonWest"=>"x","buttonEast"=>"b","buttonNorth"=>"y",
@@ -121,7 +118,7 @@ namespace Courier
             "upArrow"=>"up","downArrow"=>"down","pageUp"=>"pgup","pageDown"=>"pgdn",
             "backspace"=>"bksp","capsLock"=>"caps","printScreen"=>"print","scrollLock"=>"scr lk",
             "dpad/up"=>"d-up","dpad/down"=>"d-down","dpad/left"=>"d-left","dpad/right"=>"d-right",
-            _ => path.ToLowerInvariant()
+            var path => path.ToLowerInvariant()
         };
 
         // Cache controls by current device. Hot-plugging a pad must not invalidate
@@ -140,6 +137,20 @@ namespace Courier
             }
         }
 
+        // Hints and idle detection also respond to buttons outside the current bindings.
+        internal bool DesktopActive => keyboard?.anyKey.isPressed==true || (mouse!=null &&
+            (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed ||
+             mouse.backButton.isPressed || mouse.forwardButton.isPressed ||
+             mouse.delta.ReadValue().sqrMagnitude>.25f || mouse.scroll.ReadValue().sqrMagnitude>0));
+
+        internal bool PadActive => controller is Gamepad p &&
+            (p.leftStick.IsActuated(.18f) || p.rightStick.IsActuated(.18f) ||
+             p.rightTrigger.IsActuated(.12f) || p.leftTrigger.IsActuated(.12f) ||
+             p.buttonSouth.isPressed || p.buttonWest.isPressed || p.buttonEast.isPressed ||
+             p.buttonNorth.isPressed || p.dpad.IsActuated() || p.rightStickButton.isPressed ||
+             p.leftStickButton.isPressed || p.startButton.isPressed || p.selectButton.isPressed ||
+             p.leftShoulder.isPressed || p.rightShoulder.isPressed);
+
         public bool Pressed(Bind command) =>
             (desktop[(int)command] is ButtonControl key && key.wasPressedThisFrame) ||
             (pad[(int)command] is ButtonControl button && button.wasPressedThisFrame);
@@ -153,35 +164,33 @@ namespace Courier
                 ((pad[(int)command]?.ReadValue()??0)*dt*2.5f) :
             Held(command) ? dt*2.5f : 0;
 
+        static bool AllowsWheel(Bind command) => command is Bind.Farther or Bind.Closer;
+
+        static string CaptureButton(InputDevice device,string[] paths)
+        {
+            if(device!=null)
+                foreach(string path in paths)
+                    if(device.TryGetChildControl<ButtonControl>(path)?.wasPressedThisFrame==true) return path;
+            return null;
+        }
+
         public string Capture(Bind command,bool gamepad)
         {
-            if(gamepad)
-            {
-                if(controller!=null)
-                    foreach(string path in PadPaths)
-                        if(controller.TryGetChildControl<ButtonControl>(path)?.wasPressedThisFrame==true) return path;
-                return null;
-            }
+            if(gamepad) return CaptureButton(controller,PadPaths);
             if(keyboard!=null)
                 foreach(var key in keyboard.allKeys)
-                    if(key.wasPressedThisFrame)
-                    {
-                        if(key.keyCode is Key.Escape or Key.Tab or Key.Backquote or Key.LeftMeta or Key.RightMeta) continue;
-                        if(key.keyCode==Key.LeftCtrl || key.keyCode==Key.RightCtrl) return "ctrl";
-                        if(key.keyCode==Key.LeftShift || key.keyCode==Key.RightShift) return "shift";
-                        return key.name;
-                    }
-            if(mouse!=null)
-            {
-                foreach(var path in MousePaths)
-                    if(mouse.TryGetChildControl<ButtonControl>(path)?.wasPressedThisFrame==true) return "mouse/"+path;
-                if(command==Bind.Farther || command==Bind.Closer)
                 {
-                    float scroll=mouse.scroll.ReadValue().y;
-                    if(scroll!=0) return scroll>0 ? "mouse/scroll/up":"mouse/scroll/down";
+                    if(!key.wasPressedThisFrame) continue;
+                    if(key.keyCode is Key.Escape or Key.Tab or Key.Backquote or Key.LeftMeta or Key.RightMeta) continue;
+                    if(key.keyCode is Key.LeftCtrl or Key.RightCtrl) return "ctrl";
+                    if(key.keyCode is Key.LeftShift or Key.RightShift) return "shift";
+                    return key.name;
                 }
-            }
-            return null;
+            var button=CaptureButton(mouse,MousePaths);
+            if(button!=null) return "mouse/"+button;
+            if(mouse==null || !AllowsWheel(command)) return null;
+            float scroll=mouse.scroll.ReadValue().y;
+            return scroll==0 ? null : scroll>0 ? "mouse/scroll/up" : "mouse/scroll/down";
         }
 
         public bool Change(Bind action,bool gamepad,string path,out string message)
@@ -193,9 +202,10 @@ namespace Courier
             if (path==old) return true;
             foreach(var other in Catalog)
             {
-                if (other.command==action || Path(other.command,gamepad)!=path) continue;
-                if (current.section!=other.section && current.section!=0 && other.section!=0) continue;
-                if (current.section!=other.section || (old.StartsWith("mouse/scroll/") && other.command!=Bind.Farther && other.command!=Bind.Closer))
+                if (Path(other.command,gamepad)!=path) continue;
+                bool sameSection=current.section==other.section;
+                if (!sameSection && current.section!=0 && other.section!=0) continue;
+                if (!sameSection || (old.StartsWith("mouse/scroll/") && !AllowsWheel(other.command)))
                 {
                     message="in use by "+other.label+"  /  choose another";
                     return false;
@@ -205,8 +215,7 @@ namespace Courier
                 break;
             }
             Set(action,gamepad,path);
-            Refresh(true);
-            ApplyVehicle();
+            Apply();
             return true;
         }
         void Set(Bind action,bool gamepad,string path)
@@ -222,6 +231,11 @@ namespace Courier
                 Set(d.command,false,d.desktop);
                 Set(d.command,true,d.gamepad);
             }
+            Apply();
+        }
+
+        internal void Apply()
+        {
             Refresh(true);
             ApplyVehicle();
         }
@@ -247,6 +261,16 @@ namespace Courier
             Override(action,path,claimed?"":path);
         }
 
+        void Remap(Definition d,bool gamepad)
+        {
+            string before=gamepad?d.gamepad:d.desktop;
+            if(before==null) return;
+            string original=ControlPath(before,gamepad);
+            string next=ControlPath(Path(d.command,gamepad),gamepad);
+            Override(d.carAction,original,next);
+            if(d.command==Bind.Lights) Override("HighBeamLight",original,next);
+        }
+
         public void ApplyVehicle()
         {
             if(!car) return;
@@ -256,16 +280,8 @@ namespace Courier
             foreach(var d in Catalog)
             {
                 if(d.carAction==null) continue;
-                for(int i=0;i<2;i++)
-                {
-                    bool gamepad=i==1;
-                    string before=gamepad?d.gamepad:d.desktop;
-                    if(before==null) continue;
-                    string original=ControlPath(before,gamepad);
-                    string next=ControlPath(Path(d.command,gamepad),gamepad);
-                    Override(d.carAction,original,next);
-                    if(d.command==Bind.Lights) Override("HighBeamLight",original,next);
-                }
+                Remap(d,false);
+                Remap(d,true);
             }
             Arrow("Steer","leftArrow"); Arrow("Steer","rightArrow");
             Arrow("Accelerate","upArrow"); Arrow("Brake","downArrow");

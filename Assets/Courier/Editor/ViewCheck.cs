@@ -1,5 +1,5 @@
 using System;
-using UnityEditor.SceneManagement;
+using static TrialCheck;
 using UnityEngine;
 using Courier;
 using Object=UnityEngine.Object;
@@ -7,17 +7,11 @@ using Object=UnityEngine.Object;
 // Run on a batch project to catch scenery clipping and camera regressions.
 public static class ViewCheck
 {
-    static void Require(bool ok,string message)
-    {
-        if(!ok) throw new InvalidOperationException(message);
-    }
-
     public static void Run()
     {
         Require(Application.isBatchMode,"Run ViewCheck on a batch project copy.");
-        EditorSceneManager.OpenScene("Assets/Scenes/HaulTest.unity");
-        var trial=Object.FindAnyObjectByType<HaulTrial>();
-        var valley=GameObject.Find("Dry valley").transform;
+        var trial = OpenTrial();
+        var valley=GameObject.Find(Roadside.Root).transform;
         Require(valley && RenderSettings.sun.shadows==LightShadows.Soft,"Missing roadside or soft light.");
         var cam=trial.chase.transform;
         var car=trial.driver.vehicleRB.transform;
@@ -68,6 +62,12 @@ public static class ViewCheck
                 Require(gap<.01f && (point-cam.position).magnitude<.001f,"Original chase pose changed.");
             }
         }
+        look.Reset();
+        look.Follow(cam,car,0,60,new Vector2(90,0),1f/60);
+        for(int i=0;i<360;i++) look.Follow(cam,car,0,60,Vector2.zero,1f/60,true);
+        Require(cam.position.y>67 && cam.position.x< -7,"Winch view lost the cable.");
+        for(int i=0;i<65;i++) look.Follow(cam,car,0,60,Vector2.zero,1f/60);
+        Require(Mathf.Abs(Mathf.DeltaAngle(cam.eulerAngles.y,90))<.01f,"Lost aim between winch pulls.");
         var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);
         wall.transform.position=car.position+new Vector3(0,3,-6.2f);
         wall.transform.localScale=new Vector3(4,8,1);
@@ -80,6 +80,6 @@ public static class ViewCheck
         Require(cam.position.z> -6.5f,"Camera snapped back from occlusion.");
         for(int i=0;i<150;i++) look.Follow(cam,car,0,60,Vector2.zero,1f/60);
         Require(Mathf.Abs(cam.position.z+9.8f)<.001f,"Camera stuck after occlusion.");
-        Debug.Log("VIEW OK 15 free-look turns at 30/60/120 Hz, 3s wait, eased return and obstruction recovery.");
+        Debug.Log("VIEW OK 15 free-look turns at 30/60/120 Hz, 3s wait, eased return, winch framing and obstruction recovery.");
     }
 }

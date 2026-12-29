@@ -7,8 +7,9 @@ namespace Courier
     public sealed class CargoHands : MonoBehaviour
     {
         const float Reach = 4.7f;
-        readonly HashSet<Rigidbody> cargo = new();
-        readonly List<(Rigidbody body,CargoState data)> tracked=new();
+        // Edit-mode physics probes register live bodies without a WorldState.
+        readonly Dictionary<Rigidbody,CargoState> cargo = new();
+        internal Dictionary<Rigidbody,CargoState>.KeyCollection Bodies => cargo.Keys;
         Transform eye, bed;
         Rigidbody truck;
         public bool OverTruck { get; private set; }
@@ -34,13 +35,13 @@ namespace Courier
             eye = trial.chase.transform;
             void Register(Rigidbody body)
             {
-                if (!body || !cargo.Add(body) || trial.State==null) return;
+                if (!body || !cargo.TryAdd(body,null) || trial.State==null) return;
                 var tag=body.GetComponent<CargoIdentity>();
                 if (!tag || string.IsNullOrWhiteSpace(tag.id) || string.IsNullOrWhiteSpace(tag.kind) ||
                     tag.id==trial.State.truck.id || trial.State.cargo.Exists(c=>c.id==tag.id))
                     throw new System.InvalidOperationException($"Missing or duplicate cargo ID on {body.name}.");
                 var data=new CargoState{id=tag.id, kind=tag.kind};
-                tracked.Add((body,data));
+                cargo[body]=data;
                 trial.State.cargo.Add(data);
             }
             foreach(var crate in trial.crates) Register(crate);
@@ -58,8 +59,9 @@ namespace Courier
         public void Observe(PlayerState player)
         {
             player.heldCargoId="";
-            foreach (var (body,data) in tracked)
+            foreach (var (body,data) in cargo)
             {
+                if (data==null) continue;
                 data.active=body && body.gameObject.activeInHierarchy;
                 if (!body) continue;
                 data.Observe(body);
@@ -76,7 +78,7 @@ namespace Courier
         public int Onboard()
         {
             int count = 0;
-            foreach (var box in cargo)
+            foreach (var box in cargo.Keys)
                 if (box && box != held && box.gameObject.activeInHierarchy &&
                     InsideBed(bed.InverseTransformPoint(box.worldCenterOfMass))) count++;
             return count;
@@ -97,7 +99,7 @@ namespace Courier
             if(!OverBody && Physics.SphereCast(ray,.075f,out var near,
                 hitSomething?hit.distance:Reach,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 NearBody=Movable(near.rigidbody) && (!hitSomething || near.distance+.025f<hit.distance);
-            CanAct=OverBody && cargo.Contains(hit.rigidbody);
+            CanAct=OverBody && cargo.ContainsKey(hit.rigidbody);
             if (!CanAct) { Prompt=""; hovered=null; return; }
             var item=hit.rigidbody;
             if(hovered!=item) Prompt=$"{item.name}    {item.mass:0.#} kg";
@@ -138,16 +140,17 @@ namespace Courier
             // stabilizes small props even at the default 50 Hz simulation rate.
             float dt = Time.fixedDeltaTime;
             float m = held.mass;
-            Vector3 arm = held.rotation * Vector3.Scale(localGrip,held.transform.lossyScale) - (held.worldCenterOfMass-held.position);
-            Vector3 gap = Target - (held.worldCenterOfMass + arm);
+            var center = held.worldCenterOfMass;
+            Vector3 arm = held.rotation * Vector3.Scale(localGrip,held.transform.lossyScale) - (center-held.position);
+            Vector3 gap = Target - (center + arm);
             // A quick turn can outrun the load. Break the grip only after sustained obstruction.
             blockedTime = gap.sqrMagnitude > 12.25f ? blockedTime + dt : 0;
-            if (blockedTime > .48f || (held.worldCenterOfMass - eye.position).sqrMagnitude > 49f) { Release(); return; }
+            if (blockedTime > .48f || (center - eye.position).sqrMagnitude > 49f) { Release(); return; }
             const float stiffness = 7200;
             float damping = 1.64f * Mathf.Sqrt(m*stiffness);
             var velocity = held.linearVelocity + .25f*Vector3.Cross(held.angularVelocity,arm);
-            var pull = (stiffness*gap - (damping + stiffness*dt)*velocity)
-                / (1 + dt*(damping + stiffness*dt)/m);
+            float resistance = damping + stiffness*dt;
+            var pull = (stiffness*gap - resistance*velocity) / (1 + dt*resistance/m);
             // Partially support weight, leaving a visible sag proportional to load.
             var force = Vector3.ClampMagnitude(pull,Mathf.Min(2500,m*75)) - .70f*m*Physics.gravity;
             held.AddForce(force, ForceMode.Force);

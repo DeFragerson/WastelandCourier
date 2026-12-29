@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using static Courier.MenuInput;
 using static Courier.TerminalDisplay;
 
 namespace Courier
@@ -9,14 +10,13 @@ namespace Courier
         static readonly string[] Groups={"shared","driving","on foot"};
         static readonly Rect Back=new(876,57,132,34);
         static readonly Rect Reset=new(808,620,200,36);
-        static Rect Tab(int i) => new(276+246*i,108,238,36);
-        static Rect Line(int i) => new(276,184+34*i,730,32);
-        static Rect Cell(int i,bool pad) => new(pad?808:606,Line(i).y,198,32);
+        static readonly MenuStrip Tabs=new(276,108,238,36,dx:246);
+        static readonly MenuStrip Lines=new(276,184,730,31,dy:32);
+        static Rect Cell(int i,bool pad) => new(pad?808:606,Lines[i].y,198,31);
         readonly List<CourierBindings.Definition> rows=new();
         readonly CourierBindings keys;
-        int group, focus;
+        int group, focus, overTab;
         bool gamepad, listening, overBack, overReset;
-        int overTab;
         string notice;
         float until;
         Bind Command => rows[focus].command;
@@ -33,14 +33,13 @@ namespace Courier
 
         void Section(int n)
         {
-            group=(n+Groups.Length)%Groups.Length;
+            group=n;
             rows.Clear();
             foreach(var d in CourierBindings.Catalog)
                 if(d.section==group) rows.Add(d);
-            focus=0;
+            focus=rows.FindIndex(d=>keys.Path(d.command,gamepad)!=null);
             listening=false;
             notice="";
-            if(keys.Path(Command,gamepad)==null) gamepad=!gamepad;
         }
 
         void Message(string s)
@@ -57,10 +56,8 @@ namespace Courier
                 {
                     listening=false;
                     notice="";
-                    return false;
                 }
-                string path=keys.Capture(Command,gamepad);
-                if(path!=null)
+                else if(keys.Capture(Command,gamepad) is string path)
                 {
                     listening=!keys.Change(Command,gamepad,path,out string message);
                     Message(message);
@@ -70,39 +67,31 @@ namespace Courier
             overBack=Back.Contains(nav.pointer);
             overReset=Reset.Contains(nav.pointer);
             if(nav.back || (overBack && nav.click)) return true;
-            if((overReset && nav.click) || nav.keyboard?.f9Key.wasPressedThisFrame==true ||
-                nav.pad?.buttonNorth.wasPressedThisFrame==true)
+            if((overReset && nav.click) || Pressed(nav.keyboard?.f9Key) || Pressed(nav.pad?.buttonNorth))
             {
                 keys.Defaults();
                 Message("default controls restored");
                 return false;
             }
-            overTab=-1;
-            for(int i=0;i<Groups.Length;i++)
-            {
-                if(!Tab(i).Contains(nav.pointer)) continue;
-                overTab=i;
-                if(nav.click) { Section(i); return false; }
-            }
-            if(nav.next || nav.pad?.rightShoulder.wasPressedThisFrame==true) Section(group+1);
-            else if(nav.pad?.leftShoulder.wasPressedThisFrame==true) Section(group-1);
+            overTab=Tabs.Hit(nav.pointer,Groups.Length);
+            if(nav.click && overTab>=0) { Section(overTab); return false; }
+            int tab=nav.TabStep;
+            if(tab!=0) Section(Cycle(group,tab,Groups.Length));
             if(nav.vertical!=0 || nav.scroll!=0)
             {
                 int step=nav.vertical!=0 ? nav.vertical : nav.scroll>0 ? -1 : 1;
-                do focus=(focus+step+rows.Count)%rows.Count; while(keys.Path(Command,gamepad)==null);
+                do focus=Cycle(focus,step,rows.Count); while(keys.Path(Command,gamepad)==null);
             }
             if(nav.horizontal!=0 && keys.Path(Command,!gamepad)!=null) gamepad=!gamepad;
-            if(nav.moved)
+            int hit=nav.moved?Lines.Hit(nav.pointer,rows.Count):-1;
+            if(hit>=0)
             {
-                for(int i=0;i<rows.Count;i++)
+                bool column=Cell(hit,true).Contains(nav.pointer);
+                if(Cell(hit,column).Contains(nav.pointer) && keys.Path(rows[hit].command,column)!=null)
                 {
-                    if(!Line(i).Contains(nav.pointer)) continue;
-                    bool column=Cell(i,true).Contains(nav.pointer);
-                    if(!Cell(i,column).Contains(nav.pointer) || keys.Path(rows[i].command,column)==null) break;
-                    focus=i;
+                    focus=hit;
                     gamepad=column;
                     listening=nav.click;
-                    break;
                 }
             }
             if(nav.accept) listening=true;
@@ -121,15 +110,12 @@ namespace Courier
 
         public void Draw(TerminalDisplay t)
         {
-            Fill(new Rect(245,36,790,648),Rule);
-            Fill(new Rect(246,37,788,646),Ink);
+            Frame(new(245,36,790,648));
             t.Print(276,74,22,"remap controls",Bright);
-            if(overBack) Fill(Back,Rule);
-            t.Center(Back.center.x,Back.center.y,14,
-                listening?(gamepad?"[start] cancel":"[esc] cancel"):(HaulTrial.UsingPad?"[b] back":"[esc] back"),Green,132);
+            t.Button(Back,listening?(gamepad?"[start] cancel":"[esc] cancel"):BackLabel,overBack);
             for(int i=0;i<Groups.Length;i++)
             {
-                var rect=Tab(i);
+                var rect=Tabs[i];
                 bool active=group==i;
                 Fill(rect,active?Green:overTab==i?Rule:new Color32(12,35,22,255));
                 t.Center(rect.center.x,rect.center.y,15,Groups[i],active?Ink:Green,210);
@@ -139,9 +125,9 @@ namespace Courier
             t.Center(Cell(0,true).center.x,165,14,"gamepad",Dim,198);
             for(int i=0;i<rows.Count;i++)
             {
-                var line=Line(i);
+                var line=Lines[i];
                 var row=rows[i];
-                if(focus==i) Fill(line,new Color32(14,50,29,255));
+                if(focus==i) Fill(line,Highlight);
                 t.Print(297,line.center.y,16,row.label,i==focus?Bright:Green,286);
                 for(int col=0;col<2;col++)
                 {
@@ -149,25 +135,17 @@ namespace Courier
                     var cell=Cell(i,pad);
                     bool selected=i==focus && gamepad==pad;
                     bool bound=keys.Path(row.command,pad)!=null;
-                    string label=keys.Name(row.command,pad);
-                    if(pad && !bound && (row.command==Bind.Left || row.command==Bind.Right ||
-                       (row.command>=Bind.Forward && row.command<=Bind.StrafeRight))) label="left stick";
-                    if(selected)
-                    {
-                        Fill(cell,listening?Bright:Rule);
-                        if(listening) label="...";
-                    }
+                    bool stick=pad && !bound &&
+                        row.command is Bind.Left or Bind.Right or >=Bind.Forward and <=Bind.StrafeRight;
+                    string label=selected && listening?"...":stick?"left stick":keys.Name(row.command,pad);
+                    if(selected) Fill(cell,listening?Bright:Rule);
                     t.Center(cell.center.x,cell.center.y,15,label,
                         selected?(listening?Ink:Bright):bound?Green:Dim,196);
                 }
             }
-            Fill(new Rect(276,605,730,1),Rule);
+            Bar(276,605,730,1,Rule);
             t.Print(276,638,14,Caption(),listening?Bright:Dim,524);
-            if(!listening)
-            {
-                if(overReset) Fill(Reset,Rule);
-                t.Center(Reset.center.x,638,14,HaulTrial.UsingPad?"[y] defaults":"[f9] defaults",Green,200);
-            }
+            if(!listening) t.Button(Reset,HaulTrial.UsingPad?"[y] defaults":"[f9] defaults",overReset);
         }
     }
 }

@@ -21,7 +21,7 @@ public static class RouteCapture
     {
         if(SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
             throw new InvalidOperationException("The aerial camera needs a graphics device. Omit -nographics.");
-        var preview=EditorSceneManager.OpenPreviewScene("Assets/Scenes/HaulTest.unity");
+        var preview=EditorSceneManager.OpenPreviewScene(MakeTrial.ScenePath);
         var previous=RenderTexture.active;
         RenderTexture tile=null;
         Texture2D sheet=null;
@@ -32,10 +32,10 @@ public static class RouteCapture
             Light sun=null;
             foreach(var root in preview.GetRootGameObjects())
             {
-                if(root.name=="Proving ground") course=true;
-                else if(root.name=="Dry valley") valley=true;
-                else if(root.name=="Afternoon sun") sun=root.GetComponent<Light>();
-                else if(root.name=="Main Camera") eye=root.GetComponent<Camera>();
+                if(root.name==TestTrack.Root) course=true;
+                else if(root.name==Roadside.Root) valley=true;
+                else if(root.name==MakeTrial.SunName) sun=root.GetComponent<Light>();
+                else if(root.name==MakeTrial.CameraName) eye=root.GetComponent<Camera>();
                 else root.SetActive(false);
             }
             if(!eye || !sun || !course || !valley) throw new InvalidOperationException("Missing test track, scenery, sun or camera.");
@@ -97,15 +97,9 @@ public static class RouteCapture
             Directory.CreateDirectory("Builds/QA");
             var png=sheet.EncodeToPNG();
             File.WriteAllBytes("Builds/QA/test-world-aerial.png",png);
-            File.WriteAllBytes(Path,png);
-            AssetDatabase.ImportAsset(Path,ImportAssetOptions.ForceSynchronousImport);
-            var importer=(TextureImporter)AssetImporter.GetAtPath(Path);
+            var importer=BakeAssets.ImportPng(Path,png,TextureWrapMode.Clamp);
             importer.maxTextureSize=4096;
             importer.npotScale=TextureImporterNPOTScale.None;
-            importer.wrapMode=TextureWrapMode.Clamp;
-            importer.filterMode=FilterMode.Trilinear;
-            importer.mipmapEnabled=true;
-            importer.textureCompression=TextureImporterCompression.Uncompressed;
             importer.SaveAndReimport();
             Debug.Log($"AERIAL stitched={sheet.width}x{sheet.height} range={low:F2}..{high:F2}");
         }

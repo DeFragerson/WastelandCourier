@@ -212,8 +212,6 @@ namespace Ezereal
                 {
                     if (currentAccelerationValue > 0f && currentSpeed > -maxReverseSpeed)
                     {
-                        currentAccelerationValue = 1; //Invert Acceleration value
-
                         if (driveType == DriveTypes.RWD)
                         {
                             rearLeftWheelCollider.motorTorque = -currentAccelerationValue * horsePower;
@@ -337,7 +335,9 @@ namespace Ezereal
         void Steering()
         {
             float adjustedspeedFactor = Mathf.InverseLerp(20, maxForwardSpeed, currentSpeed); //minimum speed affecting steerAngle is 20
-            float adjustedTurnAngle = targetSteerAngle * (1 - adjustedspeedFactor); //based on current speed.
+            // Keep steering over the governor on descents. Limit the floor at speed.
+            float minimumTurn = 450f / Mathf.Max(1500f, currentSpeed * currentSpeed);
+            float adjustedTurnAngle = targetSteerAngle * Mathf.Max(minimumTurn, 1 - adjustedspeedFactor);
             currentSteerAngle = Mathf.Lerp(currentSteerAngle, adjustedTurnAngle, Time.deltaTime * steeringSpeed);
 
             frontLeftWheelCollider.steerAngle = currentSteerAngle;

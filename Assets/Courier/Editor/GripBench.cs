@@ -1,26 +1,22 @@
 using UnityEngine;
-using UnityEditor.SceneManagement;
+using static TrialCheck;
 using Courier;
-using System.Reflection;
+
 public static class GripBench
 {
     public static void Run()
     {
-        if (!Application.isBatchMode) throw new System.InvalidOperationException("Run GripBench in a batch project copy.");
-        var oldMode = Physics.simulationMode;
-        Physics.simulationMode = SimulationMode.Script;
-        try
+        Require(Application.isBatchMode, "Run GripBench in a batch project copy.");
+        Simulate(() =>
         {
             float light=Test(8), medium=Test(40), heavy=Test(95);
-            if (!(light>medium && medium>heavy)) throw new System.Exception("Mass response regression");
+            Require(light>medium && medium>heavy,"Mass response regression");
             for (int i=0;i<9;i++) Test(0,i);
-        }
-        finally { Physics.simulationMode=oldMode; }
+        });
     }
     static float Test(float m,int index=-1)
     {
-        EditorSceneManager.OpenScene("Assets/Scenes/HaulTest.unity");
-        var trial=Object.FindAnyObjectByType<HaulTrial>();
+        var trial = OpenTrial();
         var box=index<0 ? trial.crates[0] : trial.depot[index];
         if(index>=0) m=box.mass;
         box.mass=m;
@@ -33,16 +29,15 @@ public static class GripBench
         var tr=trial.chase.transform;
         tr.SetPositionAndRotation(box.worldCenterOfMass-Vector3.forward*2, Quaternion.identity);
         hand.Aim(true);
-        if(!hand.Holding) throw new System.Exception("Miss");
-        var step=typeof(CargoHands).GetMethod("FixedUpdate",BindingFlags.NonPublic|BindingFlags.Instance);
+        Require(hand.Holding,"Miss");
+        var step=typeof(CargoHands).GetMethod("FixedUpdate",Private);
         void Sim(int count)
         {
             for(int i=0;i<count;i++)
             {
-                
                 step.Invoke(hand,null);
                 Physics.Simulate(.02f);
-                if(!hand.Holding || box.isKinematic || !box.GetComponent<Collider>().enabled) throw new System.Exception("Grip failed");
+                Require(hand.Holding && !box.isKinematic && box.GetComponent<Collider>().enabled,"Grip failed");
             }
         }
         Sim(60);

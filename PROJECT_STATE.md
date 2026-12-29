@@ -1,75 +1,29 @@
-# Wasteland Courier | HaulTest | v0.8 | 2026-12-26 CT
+# Wasteland Courier · The Hush Basin · v0.9
 
 ## Resume
 
-- NOW playable v0.8 = `d6b5d35` on main. Previous v0.7 = `4e402e1`. Owner pausing. Check `git status -sb` + `git log -2 --oneline` before resuming.
-- READ [README](README.md) play / build / QA. [prompt](prompt.md) original vision, setup handoff historical. Owner wants short agent notes here. Update after changes.
-- AIM quiet delivery, weight + momentum, readable loose cargo. Keep third-person chase / first-person walk, muted matte low-poly PS1 / PICO-8 world, green lowercase terminal, minimal HUD. Keep current 15% bed assist as baseline.
-- SCOPE test loop only. No save/load or pref persistence. Save stays disabled. Two sample journal entries. No jobs, cargo damage, upgrades, lightning or anomalies yet.
-- ENV ~/Projects/WastelandCourier · Unity 6000.7.1f1 · URP 17.7 · Input System 6.7 · local Git (main). SampleScene + build list untouched.
-- RUN ./Builds/Linux/HaulTest.x86_64 or Assets/Scenes/HaulTest.unity → Play → test world. Previews HaulTest.png + Builds/QA/UI/{journal,chart,settings,controls}.png.
-- BUILD `MakeTrial.BuildLinux` builds HaulTest directly. Default build list = SampleScene. Use a separate checkout for batch runs while editor open. Source + .meta + scenes + bakes tracked. Builds / Logs / Library / Temp / UserSettings local.
-- COMPARE [v0.8 weather](Docs/v0.8/conditions.html) · 14 captures + console recipes. [Map](Docs/v0.8/shipmap.png) / [HUD](Docs/v0.8/idle.png) / [console](Docs/v0.8/shipconsole.png). Other Builds/QA paths below local only.
+- Working tree on `main` over `e40f7cb`. Check `git status -sb` before editing. The v0.8 cleanup and v0.9 work include new source files and Unity metadata. Preserve uncommitted changes. Unity can independently reserialize both render pipeline assets under `Assets/Settings`.
+- Read [launch and controls](README.md), [original vision](prompt.md), [guide](Docs/Frontier/index.html) and [checks](Docs/Frontier/checks.md). The [previous handoff](Docs/v0.8/project-state.md) describes the proving ground. Keep this file short.
+- Local backup before the expansion includes uncommitted cleanup and the old player in `Builds/Backups/WastelandCourier-v0.8-before-expansion.tar.gz`. Use `./Tools/restore-v08.sh` to [extract to a new folder](README.md#restore-the-pre-expansion-project). The local v0.9 source archive is `Builds/Backups/WastelandCourier-v0.9-HushBasin-source.tar.gz`. Builds, logs and caches are ignored. Preserve the backup before cleaning builds.
+- Unity 6000.7.1f1, URP 17.7, Input System 6.7. Use [HaulTest.unity](Assets/Scenes/HaulTest.unity) or `./Play.sh`. Build with `MakeTrial.BuildFrontier` into `Builds/Frontier`. The template scene and default build list are untouched. `MakeTrial.BuildLinux` still targets the old player path.
 
-## Play
-- UI Esc / Start pause, resume · save disabled · exit to main menu starts fresh. Menus pause physics + audio. M / L3 map · J / RB journal · Tab opens map or swaps tabs · ←→ / LB RB swap · Esc / B close. ↑↓ or wheel entries, PgUp/Dn / RS scroll.
-- PREF Esc → settings. Pixelation 456×256 → native, default 640×360 at 16:9. Left/right or wheel. Highlight pixelation / dithering / post + hold Shift or LT for live preview. Soft shadows fixed. Dither 0–3, default 2. Volume, look, v-sync, fps. Fullscreen at selected res, windowed fullscreen native.
-- DISPLAY Linux fullscreen uses FullScreenWindow at chosen res, borderless desktop native. Editor skips resolution changes.
-- GRID World only CourierOptions.pixelHeight (rows, 0 native). UI + HUD fixed 840×450 RT → nearest. 1280×720 logical coords. PrintPalette.hlsl shared Bayer. Rolling scanlines on menus / map / console only. HUD glyphs outlined, no panel.
-- BIND remap controls → shared / driving / on foot. Click cell or arrows + Enter / pad A. In-group clash swaps, shared clash rejects. Esc / Start cancel. F9 / Y defaults. Fixed menu nav, analog axes. Bind.* names = preference IDs. Session only.
-- HUD blank except bottom L after >5 s idle in cab + on-foot interaction. Look at truck ≤3.2 m for enter prompt. Near cargo = brackets, centre dot = grabbable. Hints track remaps + last device.
-- KB WASD gas/steer/brake · Space handbrake · Ctrl ↓gear ×2 reverse · Shift ↑gear ×2 drive · W powers either. L tap low beams / hold high. 1 empty / 2 single / 3 stack (default) · R restart. Presets reset depot, keep climate, unlocks and binds.
-- EXTRA hold Left Alt engine · Q/E indicators · H hazards. Pad D-pad ←/→ signals, ↓ hazards, ↑ beams.
-- PAD LS steer · RT/LT gas/brake · A handbrake · X/B gear down/up · Y cycle · Select reset.
-- LOOK Mouse / RS orbits truck without steering. FootMode owns relative capture + sensitivity. Esc / tabs release pointer. DriveLook holds world yaw for 3 s after last motion, eases back in 1.55 s. Static sphere cast retracts around obstacles. F resets chase.
-- FOOT F / R3 exit below .55 m/s. Hands free + near cab or aiming at truck to enter. WASD + mouse / sticks. Space / A jump, remappable. ~.98 m apex, 85 ms grace, 110 ms buffer. PlayerState.grounded + verticalSpeed. Truck frozen on foot.
-- GRIP Hold LMB / RT, release drops. E / X toggle. Wheel / D-pad ↑↓ range 1.05–4.7 m. RMB drag / LT + RS rotate. Q roll. Lift above rails. CargoHands spring + damped torque, partial gravity support. Obstruction breaks grip.
+## Direction
 
-## Vehicle + cargo
+One six-wheel truck. Quiet drives with an open view of loose freight, first-person stops and rare strange events. Keep the muted low-poly scenery, distinct industrial silhouettes, warm windows and green terminal. The 441 m practice loop remains for handling comparisons. Base bed assist is 15%.
 
-- BED Electric Truck → Bed Resistance → Strength Percent 15 (0–100). Select to see local bounds. Final impulse scalar incl. clamp + spin. COM in volume, velocity relative to truck at load, skips held. No joints. BedResistance.cs default also used on rebake.
-- RIG Kenney Car Kit delivery-flat remesh, Ural-inspired. Fleet/CREDITS.md. Ezereal AWD + free third axle, 1500 kg. All 6 tire radii ×1.10 from v0.7 → .46805 m. Width scale 1.15. Axle drop .16755, spawn lift .2656 incl. cargo. CG preserved. 61.5 / 12 km/h, contact drive force ×.75. Low / high lamps 30 / 54 m. Deck 2.12 × 3.30, local y .90, z −3.70 to −.40.
-- DEPOT left at start. 2 Aegis wood spares + 9 Quaternius Zombie Apocalypse Kit props (5–96 kg). See Depot/Sources.txt. Stock wood 70/36/18 kg tower + 70 kg aft.
+- New service opens Switchyard dispatch. Two endings across 15 story jobs, a ferry postscript, 10 field orders, three rotating locals per office, 12 commissions and six public works shipments. Open-ended service continues after the last letter.
+- Scrip buys parts, field gear, paint, fuel, repairs, bunks, recovery, shares in closed yards and stock for resale. After six deliveries, `Exchange` sets demand at nine buyers. The edition on the manifest freezes the prices until sale. A new buyer never restacks the load. A share survives cancellation. The second project receipt physically opens a pump at Kiln Nine or Northstar, or a workshop at Reed Port. Query `Waybill.FuelPrice` and `Workshop` for live services.
+- Off the line, look for 18 lost post sites, 12 drift fields, 12 roadside calls, six winch safes, three stranded vehicles and three night sightings. There are 18 photo slots. The camera adds leads to the record page, evening bunks and map markers. Time, weather, station details and radio traffic react to progress.
 
-## State + presentation
+## Source map
 
-- STATE HaulTrial.State → serializable WorldState v1. RefreshState() for same-frame pose read. World m, look °, m/s, rad/s. Feet / seat + vehicle ID, jump, grip, journal selection + unlock IDs. Truck pose/gear/engine + cargo poses, velocities, active + kind. ClimateState clock + day, rate, automatic, seed, front, remaining + fade endpoints. No save/load yet.
-- IDs haul-test / truck.07 / CargoIdentity on 4 freight + 9 depot + 2 runtime spares. Preserve IDs across rebakes. Empty string = none. Fresh title resets world + cheat access. HaulTrial.Options = separate serializable CourierOptions v1 + bindings, survives title. No prefs I/O.
-- RESET R / load preset resets poses + cargo. Keeps journal selection + unlocks, climate incl. pinned overrides, cheat flag, settings + remaps. Title clears world + cheats, keeps options. App restart clears options too.
-- LORE Assets/Courier/Resources/Journal → Create > Courier > Journal entry. Unique stable id, order, unlockedAtStart, title/stamp, body incl. <i>, optional Texture2D portrait + caption. Starters depot.supper, quarry.radio. Unlock via State.player.UnlockEntry(id). Keep unknown IDs.
-- FX Green Liberation Mono, bold HUD. SurfaceFinish URP Lit → ClaySurface, pigment cells + wet ground glints + lamp faces. Optional film, Bayer independent. PC SSAO .4 / radius .3. CloudBake.Bake → CloudVeil.
+- [HaulTrial](Assets/Courier/HaulTrial.cs) loads the menu, proving ground or pending career. The district is built at runtime. `CourierMenu` arbitrates controls, pause and cursor. `FootMode`, `CargoHands`, `BedResistance`, weather and rendering are shared. Preserve binding IDs and cargo IDs across rebakes.
+- [Frontier](Assets/Courier/Frontier) contains the district. `Basin` supplies 38 nodes and 59 links to `Landscape`, `Itinerary`, signs and `BasinChart`. `RouteProfile` compares the alternative itinerary on a paused map. World units are metres, north is +Z. Road array order matters for encounters and field targets. Yard meshes live in `Outpost*`. Preserve the positions used for staging, photography, fuel hoses and service signs.
+- `Career` and its partials own transactions, freight, physical tools and encounters. `DispatchDesk` is the board. `Freight` owns offers and payouts. `Rig` adjusts the original Ezereal controller before weather applies grip. `RigAudio` uses original procedural effects. The vendor sound controller stays off. The menu runs quiet key sounds and title rain through the same master volume. Keep the two small EzerealCarController fixes for analog reverse and downhill steering when updating the controller.
+- `Waybill` wraps `WorldState`, `RigState` and stable progress masks. Preserve enum values, bit positions, journal IDs and the scene's four freight IDs. The title selects one of three slots. `Records` validates temporary writes, backs up the selected file and preserves the previous service on replacement. [Save paths](README.md#progress-and-recovery). Unreadable records are kept on replacement. Practice never writes a career.
+- Backquote opens the field console. `cheats on` then `help`, `status`, `time 17:30`, `weather storm`, `weather auto`. Clock and forecast persist in service saves. Use an isolated save for tests.
+- [Truck](Assets/Courier/Fleet/CREDITS.md) · [depot](Assets/Courier/Depot/Sources.txt) · [verge](Assets/Courier/Verge/CREDITS.md) · [type](Assets/Courier/LiberationMono-License.txt). Preserve Fleet/Source~ and AK MapEditor editor guards. Scene, scenery, cloud and atlas bakes overwrite generated assets.
 
-## Clock + weather
+## Checks
 
-- CONSOLE in world backquote opens / closes, Esc closes, ↑↓ history. cheats on → help / status. cheats off relocks. Time paused inside console. Remap excludes backquote.
-- TIME time day / night / dawn / dusk / 17:30. time speed 0 freezes clock only, 1 normal, max 120. Start 15:00, 24 real min per day. SetSky(SkyProfile) swaps sky + light keys without resetting clock / forecast. Resources/Valley.asset + CopperSky.mat + DrySky.shader.
-- WX weather fog 0.6 / rain 35% / storm / clear. Manual until weather auto. weather next starts next fade. Random clear 65–155 s, fog/rain 42–110 s, 10 s fades. Rain ≥.75 storm, all rain .85 grip fore + lateral, handbrake preserved. RoadGrip dry values cached. RainField world streaks + Drizzle / Squall SFX. Front[] data in Valley.asset. Effects read WeatherSystem.Current. Extinction stays on if film off.
-- CMD `status` grip + clock + auto timer. `weather rain 0.6` = 60%, also accepts `60%`. Fog / rain default .5. `weather clear` pins clear. `weather auto` resumes timer, `weather next` advances now + enables auto. `cheats off` locks commands only.
-- EXTEND HaulTrial.Awake → WeatherSystem.Setup. Tune loaded [Valley.asset](Assets/Courier/Resources/Valley.asset), cyclic light keys sorted by hour. SetSky swaps visuals only. Forecast keeps original season + independent RNG. New event → Front id + weight + bounds + peak, Weather.Blend channels, effect reader, console help + WeatherCheck. Rain loop audio = original synthesized Drizzle.ogg / Squall.ogg.
-- REF [Rogland sunset](https://polyhaven.com/a/rogland_sunset) + [clear night](https://polyhaven.com/a/rogland_clear_night) by Greg Zaal, visual refs only. [Unity skybox](https://docs.unity3d.com/6000.0/Documentation/Manual/shader-skybox-procedural.html) sun / directional light. Original procedural sky.
-
-## World + assets
-
-- ART Quaternius Ultimate Nature Pack CC0, 26 source OBJs + MTLs + license under Assets/Courier/Verge. Dry valley.prefab = 117 trees, 424 rock instances incl. pebbles + distant mesas, 621 grasses / scrub. Fixed seed, 544 static colliders on trunks + all rocks incl. gravel. Cargo IDs unchanged.
-- BAKE Courier → Rebuild roadside scenery (HaulTest) or Roadside.Bake batch. Replaces generated prefab + Pigments via Editor/Roadside.cs. MakeTrial.Make also includes it. Recapture atlas after scenery edits.
-- MAP M · drag / WASD pan, wheel over map or ± zoom .8–5×, Home reset. Pad LS / triggers / Y. RouteCapture.Bake = Courier > Capture test world map, graphics required. 4×3 ortho mosaic of terrain / paint / static valley, no truck or cargo. +Z right. 3808×2184 → Builds/QA/test-world-aerial.png + Resources/TestWorldAtlas.png. RouteMap clouds, markers, scale.
-- LOOP 441 m CW +Z. Ruts 24–46 m → bumps 53/60 → climb → adverse camber R32 → descent → STOP ~280 → flat return. Posts visual only.
-- SRC Assets/Courier · HaulTrial camera/presets/idle · FootMode walk/input · CourierMenu pages · Editor/{MakeTrial,TestTrack,FleetTruck,DepotProps} bake. Keep Fleet/Source~. Rebuild HaulTest overwrites generated scene/assets.
-- CREDITS [truck](Assets/Courier/Fleet/CREDITS.md) · [depot](Assets/Courier/Depot/Sources.txt) · [verge](Assets/Courier/Verge/CREDITS.md) · [mono](Assets/Courier/LiberationMono-License.txt).
-- PATCH AK MapEditor/Scripts/{BezierCurveDrawer,TrafficLineDrawer,RoadEditor}.cs UNITY_EDITOR guards for Linux. Recheck on vendor update.
-
-## Import notes
-
-- FRESH Unity 6000.7.1f1 can reserialize template files in Assets/Settings + ProjectSettings during import/build. Check diffs separately from authored changes. [Isolated checks](README.md#verify-a-revision) keep that churn out of the working copy.
-- LEGACY 4 unresolved GUIDs inherited from v0.7 Ezereal demo. TMP font + material share one GUID on disabled Canvas / Overlay Canvas. Courier terminal uses bundled Liberation Mono. Truck engine, tire and bump clips absent. EzerealSoundController.useSounds = false. Four suspension detectors still have silent sources. Assign clips + wire engine / tire sources before enabling truck audio. Rain audio independent.
-
-## Verification
-
-- REPRO `d6b5d35` exported from Git index, empty Library. Six editor checks + 11 drive cases incl. sweep, Linux rebuild OK. Fresh player → test world → cheats on → 17:30 / fog 25% → night / rain 60% → grip 85%, headlights + map OK. No temp QA scripts needed to build.
-- QA closed project or copy, Editor binary -batchmode -nographics -quit -projectPath "$PWD" -executeMethod DriveCheck.Run -sweep -logFile /tmp/haul.log. -undamped / -fullDamping comparisons. Swap method + omit -sweep for ViewCheck.Run, StateCheck.Run, WeatherCheck.Run, RegionCheck.Run, GripBench.Run, MakeTrial.BuildLinux.
-- PASS StateCheck IDs + JSON round trips. RegionCheck held/outside exempt. GripBench mass response. 441 m laps 25 km/h empty/single/full. 15% stack retained 4/4 through 40, 2/4 at 45–55. Builds/QA/{drive-results,bed-region,grip-mass}.txt.
-- PASS ViewCheck 883 samples clear ≥6 m from centre, camera at 30/60/120 Hz + occlusion. Fresh project copy rebuild passed. Linux KB/mouse + pad orbit, return during acceleration, steer independently, F, menu capture, resolution and preview, cargo. Builds/QA/Render/*.txt. Test probes excluded.
-- PASS WeatherCheck 80 fronts / fades + deterministic replay, 1440 sky samples, lock + relock, flat turn sideslip dry 3.845° wet 8.926°. Player controls, tap / hold beams, 70 kg load, sky swap, audio, reset, journal, map + jump checked. Logs Builds/QA/{Weather,jump.txt,map-test.txt,wheels.txt,stones.txt}.
-- PASS Linux release real key events incl. time 17:30, weather fog 25%, time night, weather rain 0.6 → 85% grip. FieldConsole prefers native text, ordered keys fallback. Builds/QA/Weather/ship*.png · 115 player checks in player.txt.
-- REFS [editor results](Docs/v0.8/course.txt) · [player results](Docs/v0.8/player.txt) · [jump](Docs/v0.8/jump.txt) · [map](Docs/v0.8/map-test.txt) · [rocks](Docs/v0.8/stones.txt) · [cargo](Docs/v0.8/crate-carry.txt). Player probes temporary. See README for repeatable editor checks + manual smoke test.
-- NEXT await owner play feedback. Useful comparison = same loaded corner dry / wet, visibility at night + fog, idle HUD contrast. No additional features selected.
+Use the [isolated Unity workflow](README.md#verify-a-revision) when the working copy is open. Seven editor checks cover the proving ground and district. `./Tools/drive-check.sh` builds a disposable test player, checks steering and recovery, drives both story branches and resumes one record twice for six public works loads and ten market sales. Keep the driver outside Assets. Use `MakeTrial.BuildFrontier` without test scripts for the playable build.

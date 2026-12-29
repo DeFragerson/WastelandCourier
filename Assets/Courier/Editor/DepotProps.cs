@@ -11,12 +11,7 @@ public static class DepotProps
     {
         var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(Folder + "Zombie_Atlas.png");
         if (!texture) throw new System.IO.FileNotFoundException("Missing depot texture atlas");
-        var material = AssetDatabase.LoadAssetAtPath<Material>(Folder + "Salvage.mat");
-        if (!material)
-        {
-            material = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Salvage" };
-            AssetDatabase.CreateAsset(material, Folder + "Salvage.mat");
-        }
+        var material = BakeAssets.OpenLit(Folder,"Salvage");
         material.SetTexture("_BaseMap",texture);
         material.SetFloat("_Smoothness",.17f);
         EditorUtility.SetDirty(material);
@@ -31,8 +26,7 @@ public static class DepotProps
             var item = new GameObject(label);
             item.transform.SetParent(group, false);
             item.transform.SetPositionAndRotation(new Vector3(x,.015f-mesh.bounds.min.y,z),Quaternion.Euler(0,angle,0));
-            item.AddComponent<MeshFilter>().sharedMesh = mesh;
-            item.AddComponent<MeshRenderer>().sharedMaterial = material;
+            BakeAssets.Draw(item,mesh,material);
             // Convex hulls allow the drum and wheel to roll on the ground. The
             // rectangular loads use boxes with flat faces for stable stacking.
             if (convex)

@@ -42,12 +42,12 @@ namespace Courier
         public Palette Evaluate(float hour)
         {
             if(lightKeys==null || lightKeys.Length==0) return new Palette(0,"4781aa","ffe9c8","fff5dd","ffefdd",1.6f,1,0);
+            float t=hour<lightKeys[0].hour ? hour+24 : hour;
             for(int i=0;i<lightKeys.Length;i++)
             {
                 var a=lightKeys[i];
                 var b=lightKeys[(i+1)%lightKeys.Length];
                 float end=i==lightKeys.Length-1 ? b.hour+24 : b.hour;
-                float t=hour<lightKeys[0].hour ? hour+24 : hour;
                 if(t>=a.hour && t<end) return Palette.Lerp(a,b,(t-a.hour)/(end-a.hour));
             }
             return lightKeys[0];

@@ -26,7 +26,8 @@ namespace Courier
     {
         public const float StormThreshold=.75f;
         public float rain, fog, cover;
-        public float Grip => rain>.001f ? .85f : 1f;
+        internal bool Wet => rain>.001f;
+        public float Grip => Wet ? .85f : 1f;
         public float Storm => Mathf.SmoothStep(0,1,Mathf.InverseLerp(.64f,.88f,rain));
 
         public static Weather Blend(Weather a,Weather b,float t) => new()
@@ -93,10 +94,12 @@ namespace Courier
             state.transition=Mathf.Min(state.duration,state.transition+dt);
         }
 
+        float FrontSeconds() => Range(state.front=="clear" ? profile.clearSeconds : profile.eventSeconds);
+
         public void Auto()
         {
             state.automatic=true;
-            state.remaining=Range(state.front=="clear"?profile.clearSeconds:profile.eventSeconds);
+            state.remaining=FrontSeconds();
         }
 
         public void Next()
@@ -140,7 +143,7 @@ namespace Courier
             state.strength=Mathf.Max(target.rain,target.fog);
             state.transition=0;
             state.duration=seconds;
-            state.remaining=seconds+Mathf.Max(1,Range(id=="clear"?profile.clearSeconds:profile.eventSeconds));
+            state.remaining=seconds+Mathf.Max(1,FrontSeconds());
         }
     }
 }

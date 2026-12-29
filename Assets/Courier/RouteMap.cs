@@ -1,4 +1,5 @@
 using UnityEngine;
+using static Courier.MenuInput;
 using static Courier.TerminalDisplay;
 
 namespace Courier
@@ -69,7 +70,7 @@ namespace Courier
             }
             centre+=Vector2.ClampMagnitude(move,1)*(dt*420/Scale);
             if(magnify!=0) Zoom(Mathf.Exp(magnify*dt*1.4f),Page.center);
-            if((key!=null && key.homeKey.wasPressedThisFrame) || (pad!=null && pad.buttonNorth.wasPressedThisFrame))
+            if(Pressed(key?.homeKey) || Pressed(pad?.buttonNorth))
             {
                 centre=Origin;
                 zoom=1;
@@ -77,21 +78,26 @@ namespace Courier
             }
             var limit=(Extent-Page.size/Scale)*.5f;
             centre=Vector2.Max(Origin-limit,Vector2.Min(centre,Origin+limit));
-            return !(key!=null && (key.leftArrowKey.wasPressedThisFrame || key.rightArrowKey.wasPressedThisFrame))
-                && !(pad!=null && (pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame));
+            return !(Pressed(key?.leftArrowKey) || Pressed(key?.rightArrowKey) ||
+                     Pressed(pad?.dpad.left) || Pressed(pad?.dpad.right));
         }
 
         Vector2 Project(float x,float z) => Page.center+(new Vector2(z,x)-centre)*Scale;
         Vector2 Project(Transform t) => Project(t.position.x,t.position.z);
-        static void Bar(float x,float y,float w,float h,Color c) => Fill(new Rect(x,y,w,h),c);
         static bool Inside(Vector2 p,float x,float y) =>
             p.x>=Page.x+x && p.x<=Page.xMax-x && p.y>=Page.y+y && p.y<=Page.yMax-y;
 
-        static void Line(Vector2 a,Vector2 b,float weight,Color color)
+        static Matrix4x4 Rotate(Vector2 origin,float angle)
         {
             var before=GUI.matrix;
+            GUI.matrix=before*Matrix4x4.TRS(origin,Quaternion.Euler(0,0,angle),Vector3.one);
+            return before;
+        }
+
+        static void Line(Vector2 a,Vector2 b,float weight,Color color)
+        {
             var d=b-a;
-            GUI.matrix=before*Matrix4x4.TRS(a,Quaternion.Euler(0,0,Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg),Vector3.one);
+            var before=Rotate(a,Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg);
             Bar(0,-weight/2,d.magnitude,weight,color);
             GUI.matrix=before;
         }
@@ -101,8 +107,7 @@ namespace Courier
             var p=Project(t);
             var q=new Vector2(Mathf.Clamp(p.x,Page.x+22,Page.xMax-22),Mathf.Clamp(p.y,Page.y+22,Page.yMax-22));
             float angle=p==q?t.eulerAngles.y:Mathf.Atan2(p.y-q.y,p.x-q.x)*Mathf.Rad2Deg;
-            var before=GUI.matrix;
-            GUI.matrix=before*Matrix4x4.TRS(q,Quaternion.Euler(0,0,angle),Vector3.one);
+            var before=Rotate(q,angle);
             for(int k=0;k<2;k++)
             {
                 float s=size*(k==0?1.34f:1);
@@ -143,8 +148,7 @@ namespace Courier
 
         static void Depot(Vector2 point)
         {
-            var prev=GUI.matrix;
-            GUI.matrix=prev*Matrix4x4.TRS(point,Quaternion.Euler(0,0,45),Vector3.one);
+            var prev=Rotate(point,45);
             Bar(-8,-8,16,16,Ink);
             Bar(-6,-6,12,12,Gold);
             Bar(-3,-3,6,6,Ink);

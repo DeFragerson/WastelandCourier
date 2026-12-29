@@ -7,6 +7,7 @@ using UnityEngine;
 // including the shoulders. Paint and flexible guide posts have no colliders.
 public static class TestTrack
 {
+    internal const string Root = "Proving ground";
     const float Radius = 32f;
     const float Arc = Radius * Mathf.PI;
     const float Back = 100f + Arc;
@@ -59,35 +60,13 @@ public static class TestTrack
 
     public static Vector3 Center(float s) => Surface(s,0f);
 
-    static T Save<T>(T source, string file) where T : Object
-    {
-        string path = Folder + "/" + file;
-        T asset = AssetDatabase.LoadAssetAtPath<T>(path);
-        if (!asset)
-        {
-            AssetDatabase.CreateAsset(source,path);
-            return source;
-        }
-        EditorUtility.CopySerialized(source,asset);
-        Object.DestroyImmediate(source);
-        EditorUtility.SetDirty(asset);
-        return asset;
-    }
-
-    static Material Paint(string name, string hex)
-    {
-        ColorUtility.TryParseHtmlString("#" + hex,out Color color);
-        var mat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
-        mat.SetColor("_BaseColor",color);
-        mat.SetFloat("_Smoothness",0.04f);
-        return Save(mat,name+".mat");
-    }
+    static Material Paint(string name, string hex) => BakeAssets.Paint(Folder+"/",name,hex,.04f);
 
     public static void Create()
     {
         if (!AssetDatabase.IsValidFolder(Folder))
             AssetDatabase.CreateFolder("Assets/Courier","Track");
-        var track = new GameObject("Proving ground");
+        var track = new GameObject(Root);
         Material[] palette = {
             Paint("Hardpan","857D64"), Paint("Gravel","9A876C"), Paint("Dust","C2A681"),
             Paint("Packed earth","AE926F"), Paint("Wheel paths","9B7D60"), Paint("Ruts","725945")
@@ -127,15 +106,8 @@ public static class TestTrack
         verts.Add(new Vector3(32f,0f,40f));
         for (int i=0;i<rows.Count;i++)
             faces[0].AddRange(new[]{i*n+n-1, ((i+1)%rows.Count)*n+n-1, hub});
-        Mesh mesh = new Mesh {name = "Test loop"};
-        mesh.SetVertices(verts);
-        mesh.subMeshCount = faces.Length;
-        for(int k=0;k<faces.Length;k++) mesh.SetTriangles(faces[k],k);
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-        mesh = Save(mesh,"Test loop.asset");
-        track.AddComponent<MeshFilter>().sharedMesh = mesh;
-        track.AddComponent<MeshRenderer>().sharedMaterials = palette;
+        var mesh = BakeAssets.SaveMesh(Folder+"/","Test loop",verts,faces);
+        BakeAssets.Draw(track,mesh,palette);
         track.AddComponent<MeshCollider>().sharedMesh = mesh;
 
         Visuals(track.transform);
@@ -179,8 +151,9 @@ public static class TestTrack
         for(int side=-1;side<=1;side+=2)
         {
             Post(Stop,5.6f*side,red,1.7f);
-            Block(Surface(Stop,5.6f*side)+1.5f*Vector3.up,new Vector3(0.78f,0.78f,0.22f),red);
-            Block(Surface(Stop,5.6f*side)+1.5f*Vector3.up,new Vector3(0.54f,0.14f,0.23f),chalk);
+            var sign = Surface(Stop,5.6f*side)+1.5f*Vector3.up;
+            Block(sign,new Vector3(0.78f,0.78f,0.22f),red);
+            Block(sign,new Vector3(0.54f,0.14f,0.23f),chalk);
             Block(new Vector3(0.61f*side,0.012f,12f),new Vector3(0.25f,0.022f,2f),chalk,-39f*side);
         }
         Block(Center(Stop)+0.014f*Vector3.up,new Vector3(9.25f,0.025f,0.58f),chalk);
@@ -196,6 +169,7 @@ public static class TestTrack
             "0001 00100 1001 1000",
             "1111 00100 1111 1000"
         };
+        var start = Center(Stop-3.4f);
         for(int z=0; z<stencil.Length; z++)
         {
             string line = stencil[z];
@@ -205,7 +179,7 @@ public static class TestTrack
                 int left = x;
                 while(x+1<line.Length && line[x+1]=='1') x++;
                 float dx = (line.Length-1-left-x)*0.145f;
-                Block(Center(Stop-3.4f)+new Vector3(dx,0.015f,(z-3)*0.45f),
+                Block(start+new Vector3(dx,0.015f,(z-3)*0.45f),
                     new Vector3((x-left+1)*0.29f,0.025f,0.45f),chalk);
             }
         }
@@ -222,7 +196,6 @@ public static class TestTrack
         foreach(var group in groups) Object.DestroyImmediate(group.mesh);
         var guides = new GameObject("Guide posts and markings");
         guides.transform.SetParent(parent,false);
-        guides.AddComponent<MeshFilter>().sharedMesh = Save(markers,"Course markings.asset");
-        guides.AddComponent<MeshRenderer>().sharedMaterials = materials;
+        BakeAssets.Draw(guides,BakeAssets.Save(markers,Folder+"/Course markings.asset"),materials);
     }
 }

@@ -58,11 +58,12 @@ namespace Courier
 
         public void Step(Weather weather,float dt,float night)
         {
-            bool wet=weather.rain>.001f;
+            bool wet=weather.Wet;
             if(wet!=field.activeSelf) field.SetActive(wet);
             if(!wet) return;
             windTime+=dt;
-            float gust=weather.Storm*(1+.25f*Mathf.Sin(windTime*1.41f));
+            float storm=weather.Storm;
+            float gust=storm*(1+.25f*Mathf.Sin(windTime*1.41f));
             taps.volume=.21f*Mathf.Sqrt(weather.rain);
             wind.volume=.08f*weather.rain*weather.rain+.096f*gust;
             var velocity=new Vector3(-1.4f-6*gust,-11-6*weather.rain,1.1f+2*gust);
@@ -70,7 +71,7 @@ namespace Courier
             offset=new Vector3(Mathf.Repeat(offset.x,40),Mathf.Repeat(offset.y,24),Mathf.Repeat(offset.z,40));
             material.SetVector("_Fall",offset);
             material.SetVector("_Velocity",velocity);
-            material.SetVector("_Rain",new Vector4(weather.rain,night,weather.Storm,0));
+            material.SetVector("_Rain",new Vector4(weather.rain,night,storm,0));
         }
 
         public void Dispose()

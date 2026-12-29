@@ -7,12 +7,12 @@ namespace Courier
     public sealed class FootMode : MonoBehaviour
     {
         HaulTrial trial;
-        PlayerInput input;
         Rigidbody truck;
         RigidbodyConstraints free;
         CharacterController walker;
         Camera view;
         const float Gravity = 21f, JumpHeight = .98f;
+        public const float WalkFov=68;
         float driveFov, yaw, pitch, verticalSpeed, jumpBuffer, groundGrace;
         Vector3 stride;
         bool captured, momentary, menuOpen = true, focused = true;
@@ -25,12 +25,13 @@ namespace Courier
 
         public void Observe(PlayerState player)
         {
-            player.vehicleId=Walking?"":trial.State.truck.id;
-            player.position=Walking?walker.transform.position:truck.position;
-            player.yaw=Walking?Mathf.Repeat(yaw,360):truck.rotation.eulerAngles.y;
-            player.pitch=Walking?pitch:0;
-            player.grounded=Walking && walker.isGrounded;
-            player.verticalSpeed=Walking?verticalSpeed:0;
+            bool walking = Walking;
+            player.vehicleId=walking?"":trial.State.truck.id;
+            player.position=walking?walker.transform.position:truck.position;
+            player.yaw=walking?Mathf.Repeat(yaw,360):truck.rotation.eulerAngles.y;
+            player.pitch=walking?pitch:0;
+            player.grounded=walking && walker.isGrounded;
+            player.verticalSpeed=walking?verticalSpeed:0;
             Hands.Observe(player);
             player.holdToCarry=Hands.Holding && momentary;
         }
@@ -47,7 +48,6 @@ namespace Courier
         public void Setup(HaulTrial world)
         {
             trial = world;
-            input = world.driver.GetComponent<PlayerInput>();
             truck = world.driver.vehicleRB;
             view = world.chase;
             driveFov = view.fieldOfView;
@@ -69,6 +69,11 @@ namespace Courier
 
         public void SetMenu(bool open)
         {
+            if(open) trial.Run?.LowerCamera();
+            // A grab released while using a menu must not drop the case
+            // on resume. Keep holding it until an explicit release.
+            else if(momentary && Hands.Holding &&
+                (!trial.Keys.Held(Bind.Grab) || trial.Keys.Pressed(Bind.Grab))) momentary=false;
             menuOpen = open;
             Capture(focused && !open);
         }
@@ -88,7 +93,9 @@ namespace Courier
         void OnApplicationFocus(bool value)
         {
             focused = value || Application.isBatchMode;
-            if (!focused && captured && Hands) Hands.Release();
+            // A lost button-up event during an Alt-Tab must not drop a
+            // fragile load. Return with a toggle grip until explicit release.
+            if (!focused && Hands && Hands.Holding) momentary=false;
             Capture(focused && !menuOpen);
         }
 
@@ -109,10 +116,23 @@ namespace Courier
 
         void Exit()
         {
-            if (truck.linearVelocity.magnitude > .55f || truck.angularVelocity.magnitude > .45f) return;
-            if (truck.transform.up.y < .62f || !FindExit(out Vector3 feet)) return;
+            if (truck.linearVelocity.sqrMagnitude > .55f*.55f || truck.angularVelocity.sqrMagnitude > .45f*.45f)
+            {
+                trial.Run?.Notify("stop the truck before stepping out");
+                return;
+            }
+            if (truck.transform.up.y < .62f)
+            {
+                trial.Run?.Notify("right the truck or call for recovery");
+                return;
+            }
+            if (!FindExit(out Vector3 feet))
+            {
+                trial.Run?.Notify("doors blocked   /   move to clear ground");
+                return;
+            }
 
-            input.DeactivateInput();
+            trial.Controls.DeactivateInput();
             trial.driver.enabled = false;
             free = truck.constraints;
             truck.linearVelocity = truck.angularVelocity = Vector3.zero;
@@ -129,22 +149,23 @@ namespace Courier
             var look = truck.transform.TransformPoint(0,1.45f,.31f) - feet;
             yaw = Mathf.Atan2(look.x,look.z)*Mathf.Rad2Deg;
             pitch = 5;
-            view.fieldOfView = 68;
+            view.fieldOfView = WalkFov;
             PositionCamera();
             Hands.Aim(false);
         }
 
-        void Enter()
+        internal void Recall()
         {
-            if (Hands.Holding) return;
-            if (!CanEnter) return;
+            Hands.Release();
+            if (!Walking) return;
+            trial.Run?.LowerCamera();
             walker.enabled = false;
             view.fieldOfView = driveFov;
             truck.constraints = free;
             foreach (var wheel in truck.GetComponentsInChildren<WheelCollider>()) wheel.brakeTorque = 0;
             truck.WakeUp();
             trial.driver.enabled = true;
-            input.ActivateInput();
+            if (!menuOpen) trial.Controls.ActivateInput();
         }
 
         void PositionCamera()
@@ -184,7 +205,10 @@ namespace Courier
             var pad = Gamepad.current;
             if (keys.Pressed(Bind.Vehicle))
             {
-                if (Walking) Enter(); else Exit();
+                if (!Walking) Exit();
+                else if (Hands.Holding) trial.Run?.Notify("put down the load before getting in");
+                else if (CanEnter) Recall();
+                else trial.Run?.Notify("move closer to the cab");
                 return;
             }
             if (!captured || (!Application.isBatchMode && Cursor.lockState != CursorLockMode.Locked))
@@ -207,6 +231,7 @@ namespace Courier
                 DriveDelta = look;
                 return;
             }
+            if(trial.Run && trial.Run.LookingThroughLens) look*=view.fieldOfView/WalkFov;
             bool rotating=Hands.Holding && keys.Held(Bind.Rotate);
             Vector2 turn = rotating ? look*1.6f : Vector2.zero;
             if (rotating) look = Vector2.zero;
@@ -220,6 +245,7 @@ namespace Courier
             velocity *= Hands.Holding ? Mathf.Lerp(3.85f,1.85f,Mathf.Clamp01(Hands.Mass/110)) : 4.15f;
             Walk(velocity,keys.Pressed(Bind.Jump),dt);
             PositionCamera();
+            if(trial.Run && trial.Run.FramePhoto(dt)) return;
             bool press = keys.Pressed(Bind.Grab);
             bool down = keys.Held(Bind.Grab);
             bool toggle = keys.Pressed(Bind.Toggle);
@@ -228,7 +254,7 @@ namespace Courier
                 Hands.Aim(press || toggle);
                 momentary = press;
             }
-            else if (toggle || (momentary && !down) || (!momentary && press)) Hands.Release();
+            else if (toggle || (momentary ? !down : press)) Hands.Release();
             if (Hands.Holding)
             {
                 float zoom=keys.ReachStep(Bind.Farther,dt)-keys.ReachStep(Bind.Closer,dt);

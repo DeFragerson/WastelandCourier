@@ -12,34 +12,8 @@ public static class FleetTruck
     const float TireScale = TireWidth * 1.1f;
     const string Folder = "Assets/Courier/Fleet/";
 
-    static T Store<T>(T obj, string file) where T : Object
-    {
-        string path = Folder + file;
-        T asset = AssetDatabase.LoadAssetAtPath<T>(path);
-        if (!asset)
-        {
-            AssetDatabase.CreateAsset(obj,path);
-            return obj;
-        }
-        EditorUtility.CopySerialized(obj,asset);
-        EditorUtility.SetDirty(asset);
-        Object.DestroyImmediate(obj);
-        return asset;
-    }
-
-    static Material Paint(string name, string hex, float emission=0)
-    {
-        var material = new Material(Shader.Find("Universal Render Pipeline/Lit")) {name=name};
-        ColorUtility.TryParseHtmlString("#"+hex,out Color color);
-        material.SetColor("_BaseColor",color);
-        material.SetFloat("_Smoothness",name == "Glass" ? .56f : .18f);
-        if (emission > 0)
-        {
-            material.EnableKeyword("_EMISSION");
-            material.SetColor("_EmissionColor",color*emission);
-        }
-        return Store(material,name+".mat");
-    }
+    static Material Paint(string name, string hex, float emission=0) =>
+        BakeAssets.Paint(Folder,name,hex,name == "Glass" ? .56f : .18f,emission);
 
     static Mesh ReadMesh(string name, Material[] palette, out Material[] used)
     {
@@ -63,14 +37,8 @@ public static class FleetTruck
                 points.Add(new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle()));
             }
         }
-        var mesh = new Mesh {name=name};
-        mesh.SetVertices(points);
-        mesh.subMeshCount = colors.Count;
-        for (int i=0; i<sub.Count; i++) mesh.SetTriangles(sub[i],i);
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
         used = colors.ToArray();
-        return Store(mesh,name+".asset");
+        return BakeAssets.SaveMesh(Folder,name,points,sub);
     }
 
     public static void Fit(GameObject car, EzerealCarController driver)
@@ -96,13 +64,8 @@ public static class FleetTruck
             t.localPosition=at;
             return t;
         }
-        void Draw(Transform t, Mesh mesh, Material[] materials)
-        {
-            t.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
-            t.gameObject.AddComponent<MeshRenderer>().sharedMaterials=materials;
-        }
         var shell = Node("Olive cargo body",truck,Vector3.zero);
-        Draw(shell,body,coat);
+        BakeAssets.Draw(shell.gameObject,body,coat);
         void BoundsBox(string name, float x,float y,float z,float width,float height,float depth)
         {
             var c = Node(name,shell,new Vector3(x,y,z)).gameObject.AddComponent<BoxCollider>();
@@ -147,7 +110,7 @@ public static class FleetTruck
             var tire = Node("Tread",hub,Vector3.zero);
             tire.localScale = new Vector3(TireWidth,TireScale,TireScale);
             if(hub.localPosition.x<0) tire.localRotation=Quaternion.Euler(0,180,0);
-            Draw(tire,rubber,tread);
+            BakeAssets.Draw(tire.gameObject,rubber,tread);
             return hub;
         }
         var controller = new SerializedObject(driver);
@@ -186,45 +149,16 @@ public static class FleetTruck
         tandem.leftHub=Hub(tandem.left);
         tandem.rightHub=Hub(tandem.right);
 
-        // Rebind stop, reverse and turn lamp faces to the vendor's existing switches.
-        var lights = new SerializedObject(driver.GetComponent<EzerealLightController>());
-        void Lamps(string field,Material mat,float x,float y,float width,int direction=0)
-        {
-            var slots = lights.FindProperty(field);
-            slots.arraySize=direction==0?2:1;
-            for (int i=0; i<slots.arraySize; i++)
-            {
-                var lamp = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                Object.DestroyImmediate(lamp.GetComponent<BoxCollider>());
-                lamp.name=field;
-                lamp.transform.SetParent(shell,false);
-                lamp.transform.localPosition=new Vector3(x*(direction==0?2*i-1:direction),y,-3.814f);
-                lamp.transform.localScale=new Vector3(width,.121f,.018f);
-                lamp.GetComponent<MeshRenderer>().sharedMaterial=mat;
-                lamp.SetActive(false);
-                slots.GetArrayElementAtIndex(i).objectReferenceValue=lamp;
-            }
-        }
-        Lamps("brakeLights",Paint("Stop","FF2715",2f),.87f,.588f,.202f);
-        Lamps("reverseLights",Paint("Reverse","FFF4DE",1f),.56f,.48f,.17f);
-        var signal = Paint("Indicator","FFA625",2f);
-        Lamps("leftTurnLights",signal,1.039f,.588f,.105f,-1);
-        Lamps("rightTurnLights",signal,1.039f,.588f,.105f,1);
-        lights.ApplyModifiedPropertiesWithoutUndo();
-        FitBeams(driver);
+        FitLights(driver,shell);
         driver.vehicleRB.ResetInertiaTensor();
     }
 
-    // The original lamp controls still switch the beams and illuminated faces.
-    // Aim them from the tandem's own headlamp housings, outside the brush guard.
-    static void FitBeams(EzerealCarController driver)
+    // Keep the original switches and aim the beams from outside the brush guard.
+    static void FitLights(EzerealCarController driver, Transform shell)
     {
         var body=driver.vehicleRB.transform;
         var lights=new SerializedObject(driver.GetComponent<EzerealLightController>());
-        var heads=lights.FindProperty("lowBeamHeadlights");
-        var tails=lights.FindProperty("rearLights");
-        Transform shell=body.Find("Olive cargo body");
-        GameObject Lens(string name,Vector3 point,Vector3 size,string material)
+        GameObject Lens(string name,Vector3 point,Vector3 size,Material material)
         {
             var lens=GameObject.CreatePrimitive(PrimitiveType.Cube);
             Object.DestroyImmediate(lens.GetComponent<BoxCollider>());
@@ -232,20 +166,40 @@ public static class FleetTruck
             lens.transform.SetParent(shell,false);
             lens.transform.localPosition=point;
             lens.transform.localScale=size;
-            lens.GetComponent<MeshRenderer>().sharedMaterial=
-                AssetDatabase.LoadAssetAtPath<Material>(Folder+material+".mat");
+            lens.GetComponent<MeshRenderer>().sharedMaterial=material;
             lens.SetActive(false);
             return lens;
         }
 
+        void Rear(string field,Material mat,float x,float y,float width,int direction=0)
+        {
+            var slots=lights.FindProperty(field);
+            slots.arraySize=direction==0?2:1;
+            for(int i=0;i<slots.arraySize;i++)
+            {
+                int side=direction==0?2*i-1:direction;
+                slots.GetArrayElementAtIndex(i).objectReferenceValue=Lens(field,
+                    new Vector3(x*side,y,-3.814f),new Vector3(width,.121f,.018f),mat);
+            }
+        }
+        var stop=Paint("Stop","FF2715",2f);
+        Rear("brakeLights",stop,.87f,.588f,.202f);
+        var reverse=Paint("Reverse","FFF4DE",1f);
+        Rear("reverseLights",reverse,.56f,.48f,.17f);
+        var signal=Paint("Indicator","FFA625",2f);
+        Rear("leftTurnLights",signal,1.039f,.588f,.105f,-1);
+        Rear("rightTurnLights",signal,1.039f,.588f,.105f,1);
+
+        var heads=lights.FindProperty("lowBeamHeadlights");
+        var tails=lights.FindProperty("rearLights");
         heads.arraySize=tails.arraySize=2;
         for(int i=0;i<2;i++)
         {
             int side=i==0?1:-1;
             heads.GetArrayElementAtIndex(i).objectReferenceValue=Lens("Headlamp",
-                new Vector3(.81f*side,.838f,2.511f),new Vector3(.25f,.234f,.007f),"Reverse");
+                new Vector3(.81f*side,.838f,2.511f),new Vector3(.25f,.234f,.007f),reverse);
             tails.GetArrayElementAtIndex(i).objectReferenceValue=Lens("Tail marker",
-                new Vector3(.87f*side,.553f,-3.826f),new Vector3(.19f,.032f,.004f),"Stop");
+                new Vector3(.87f*side,.553f,-3.826f),new Vector3(.19f,.032f,.004f),stop);
             foreach(bool high in new[]{false,true})
             {
                 var pair=lights.FindProperty(high?"highBeamSpotlights":"lowBeamSpotlights");

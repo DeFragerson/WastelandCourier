@@ -1,18 +1,12 @@
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using Courier;
-using UnityEditor.SceneManagement;
+using static TrialCheck;
 using UnityEngine;
 
 // In-memory data contract checks for a batch copy. Never reads or writes a save file.
 public static class StateCheck
 {
-    static void Require(bool condition,string message)
-    {
-        if(!condition) throw new InvalidOperationException(message);
-    }
-
     static T Copy<T>(T data)
     {
         var json=JsonUtility.ToJson(data);
@@ -23,8 +17,7 @@ public static class StateCheck
     public static void Run()
     {
         Require(Application.isBatchMode,"Use StateCheck in a batch project copy.");
-        EditorSceneManager.OpenScene("Assets/Scenes/HaulTest.unity");
-        var trial=UnityEngine.Object.FindAnyObjectByType<HaulTrial>();
+        var trial = OpenTrial();
         var world=new WorldState(trial.crates.Length);
         world.truck.Observe(trial.driver.vehicleRB);
         var ids=new HashSet<string>{world.truck.id};
@@ -64,12 +57,12 @@ public static class StateCheck
             "World data changed in transit.");
         Require(result.player.journalSelection==selected && result.player.journalUnlocks.SequenceEqual(world.player.journalUnlocks)
             && !result.player.UnlockEntry(selected) && !result.player.UnlockEntry(""),"Journal data changed in transit.");
-        var prefs=new CourierOptions{dithering=3,postProcessing=false,pixelHeight=256};
+        var prefs=new CourierOptions{service=Records.Slots-1,dithering=3,postProcessing=false,pixelHeight=256};
         var keys=new CourierBindings(null,prefs.controls);
         Require(keys.Change(Bind.Vehicle,false,"g",out _),"Cannot change enter key.");
         var prefsCopy=Copy(prefs);
         var restored=new CourierBindings(null,prefsCopy.controls);
-        Require(prefsCopy.pixelHeight==256 && prefsCopy.dithering==3 && !prefsCopy.postProcessing && restored.Path(Bind.Vehicle,false)=="g" &&
+        Require(prefsCopy.service==Records.Slots-1 && prefsCopy.pixelHeight==256 && prefsCopy.dithering==3 && !prefsCopy.postProcessing && restored.Path(Bind.Vehicle,false)=="g" &&
             restored.Path(Bind.Left,true)==null && restored.Path(Bind.Cycle,false)==null,"Preferences changed in transit.");
         Require(PixelGrid.Size(1920,1080,256)==new Vector2Int(456,256) &&
             PixelGrid.Size(1280,720,360)==new Vector2Int(640,360) &&

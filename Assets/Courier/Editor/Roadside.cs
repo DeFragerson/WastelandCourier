@@ -10,7 +10,7 @@ using Object=UnityEngine.Object;
 // in the editor. No per-frame spawning, terrain changes or runtime random state.
 public sealed class Roadside
 {
-    const string Root="Dry valley";
+    internal const string Root="Dry valley";
     const string Folder="Assets/Courier/Verge/";
     const string Prefab=Folder+Root+".prefab";
     readonly System.Random random=new(73817);
@@ -25,8 +25,8 @@ public sealed class Roadside
     public static void Bake()
     {
         var scene=UnityEngine.SceneManagement.SceneManager.GetActiveScene();
-        if(Application.isBatchMode) scene=EditorSceneManager.OpenScene("Assets/Scenes/HaulTest.unity");
-        if(scene.path!="Assets/Scenes/HaulTest.unity")
+        if(Application.isBatchMode) scene=EditorSceneManager.OpenScene(MakeTrial.ScenePath);
+        if(scene.path!=MakeTrial.ScenePath)
             throw new InvalidOperationException("Open the HaulTest scene to rebuild the roadside.");
         if(!Application.isBatchMode && !EditorUtility.DisplayDialog("Rebuild roadside",
             "Replace the generated Dry valley prefab and its palette?","Rebuild","Cancel")) return;
@@ -37,7 +37,7 @@ public sealed class Roadside
 
     public static void Create()
     {
-        var terrain=GameObject.Find("Proving ground").GetComponent<MeshCollider>();
+        var terrain=GameObject.Find(TestTrack.Root).GetComponent<MeshCollider>();
         Physics.SyncTransforms();
         var landscape=new Roadside(terrain);
         try
@@ -61,13 +61,7 @@ public sealed class Roadside
         origin=new GameObject("Valley staging").transform;
         void Tone(string name,string hex)
         {
-            string file=Folder+"Pigments/"+name+".mat";
-            var mat=AssetDatabase.LoadAssetAtPath<Material>(file);
-            if(!mat)
-            {
-                mat=new Material(Shader.Find("Universal Render Pipeline/Lit")) {name=name};
-                AssetDatabase.CreateAsset(mat,file);
-            }
+            var mat=BakeAssets.OpenLit(Folder+"Pigments/",name);
             if(!ColorUtility.TryParseHtmlString("#"+hex,out var color)) throw new Exception(name);
             mat.SetColor("_BaseColor",color);
             mat.SetFloat("_Smoothness",.06f);
@@ -92,7 +86,8 @@ public sealed class Roadside
     }
 
     // Distance to either straight or either semicircle of the 32 m-radius course.
-    static float Verge(Vector2 p) => Mathf.Abs(new Vector2(p.x-32,p.y-Mathf.Clamp(p.y,-20,100)).magnitude-32);
+    static Vector2 Radial(Vector2 p) => p-new Vector2(32,Mathf.Clamp(p.y,-20,100));
+    static float Verge(Vector2 p) => Mathf.Abs(Radial(p).magnitude-32);
     static Vector2 Station(float s,float across)
     {
         var p=TestTrack.Center(s);
@@ -119,20 +114,18 @@ public sealed class Roadside
         t.SetParent(group,false);
         t.SetPositionAndRotation(hit.point-Vector3.up*sink,Quaternion.Euler(0,yaw,0));
         t.localScale=scale;
-        go.AddComponent<MeshFilter>().sharedMesh=source.sharedMesh;
         var slots=source.GetComponent<MeshRenderer>().sharedMaterials;
         for(int i=0;i<slots.Length;i++)
         {
             string pigment=slots[i].name switch {
-                "White"=>"Birch","Black" or "Wood"=>"Bark","LightWood"=>"Reed",
-                "Mushroom_Top"=>"Sumac","Mushroom_Bottom"=>"Birch",
-                "DarkGreen"=>colour=="Amber leaf"?"Alder":colour=="Sumac"?"Alder":"Juniper",
+                "White" or "Mushroom_Bottom"=>"Birch","Black" or "Wood"=>"Bark",
+                "LightWood"=>"Reed","Mushroom_Top"=>"Sumac",
+                "DarkGreen"=>colour is "Amber leaf" or "Sumac" ? "Alder" : "Juniper",
                 _=>colour
             };
             slots[i]=paint[pigment];
         }
-        var mr=go.AddComponent<MeshRenderer>();
-        mr.sharedMaterials=slots;
+        var mr=BakeAssets.Draw(go,source.sharedMesh,slots);
         mr.shadowCastingMode=shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
         mr.lightProbeUsage=LightProbeUsage.Off;
         mr.reflectionProbeUsage=ReflectionProbeUsage.Off;
@@ -170,7 +163,7 @@ public sealed class Roadside
         // Keep the gravel clusters, nudging their inner edges clear of the road.
         if(clearance<6.1f)
         {
-            var radial=p-new Vector2(32,Mathf.Clamp(p.y,-20,100));
+            var radial=Radial(p);
             p+=radial.normalized*Mathf.Sign(radial.magnitude-32)*(6.1f-clearance);
         }
         // Centre asymmetric pivots on their intended footprint.
@@ -322,7 +315,7 @@ public sealed class Roadside
             // buttes punctuate lower shelves instead of enclosing the valley.
             float h=Rand(8,27);
             if(i%6==1) h*=1.46f;
-            if(i==9 || i==10 || i==8 || i==21 || i==22) h*=.57f;
+            if(i is 8 or 9 or 10 or 21 or 22) h*=.57f;
             Rock((i%5) switch {0=>1,1=>5,2=>7,3=>3,_=>6},p,Rand(30,68),h,Rand(32,64),Rand(-60,60),"Escarpment");
             Rock(7,Vector2.Lerp(new Vector2(32,40),p,.80f),Rand(34,63),h*.52f,Rand(29,55),Rand(-45,45),"Granite");
         }

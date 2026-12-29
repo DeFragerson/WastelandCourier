@@ -11,28 +11,27 @@ namespace Courier
         public static readonly Color Green = new Color32(88,227,126,255);
         public static readonly Color Dim = new Color32(103,172,121,255);
         public static readonly Color Rule = new Color32(44,106,65,255);
+        public static readonly Color Amber = new Color32(255,197,91,255);
+        public static readonly Color Paper = new Color32(224,232,202,255);
+        public static readonly Color Alarm = new Color32(255,121,89,255);
+        internal static readonly Color Highlight = new Color32(14,50,29,255);
+        internal static string BackLabel => HaulTrial.UsingPad?"[b] back":"[esc] back";
 
         public readonly Font Font=Resources.Load<Font>("LiberationMono-Regular");
         readonly Texture2D lines=Texture(1,32);
         readonly Texture2D sweep=Texture(1,256);
-        readonly Texture2D emblem=Texture(184,88);
         GUIStyle style;
         readonly Font strong=Resources.Load<Font>("LiberationMono-Bold");
         public const int Width=840, Height=450;
         readonly Material ink=UnityEngine.Rendering.CoreUtils.CreateEngineMaterial(Resources.Load<Shader>("Terminal"));
         RenderTexture previous;
         bool hud;
-        readonly RenderTexture display = new(Width,Height,0,RenderTextureFormat.ARGB32)
-        {
-            name="Terminal", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp,
-            hideFlags=HideFlags.DontSave
-        };
+        readonly RenderTexture display=Target("Terminal",RenderTextureReadWrite.Default);
+        readonly RenderTexture printed=Target("Terminal ink",RenderTextureReadWrite.Linear);
 
-        readonly RenderTexture printed=new(Width,Height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.Linear)
-        {
-            name="Terminal ink", filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp,
-            hideFlags=HideFlags.DontSave
-        };
+        static RenderTexture Target(string label,RenderTextureReadWrite mode) =>
+            new(Width,Height,0,RenderTextureFormat.ARGB32,mode)
+            { name=label, filterMode=FilterMode.Point, wrapMode=TextureWrapMode.Clamp, hideFlags=HideFlags.DontSave };
 
         public void Begin(bool inWorld)
         {
@@ -78,25 +77,6 @@ namespace Courier
             }
             sweep.Apply(false,true);
 
-            // Small raster stamp. Each stripe is its own row of phosphor.
-            emblem.wrapMode=TextureWrapMode.Clamp;
-            for(int y=0;y<emblem.height;y++)
-            for(int x=0;x<emblem.width;x++)
-            {
-                float u=x-91.5f;
-                float a=Mathf.Abs(u);
-                bool print=u*u+(y-32)*(y-32)<54*54 && y>=37 && (y>=67 || (y-37)%6>=2);
-                if(y<34)
-                {
-                    float d=(34-y)/34f;
-                    float road=u-20*Mathf.Sin(d*Mathf.PI*1.27f)*(.48f+d*.52f);
-                    float half=4+d*30;
-                    print=(Mathf.Abs(road)<half && Mathf.Abs(road)>1+d*2) ||
-                          (y>=30 && a>13 && a<90);
-                }
-                emblem.SetPixel(x,y,print?Color.white:Color.clear);
-            }
-            emblem.Apply(false,true);
         }
 
         public void Dispose()
@@ -106,7 +86,6 @@ namespace Courier
             UnityEngine.Rendering.CoreUtils.Destroy(ink);
             Object.Destroy(lines);
             Object.Destroy(sweep);
-            Object.Destroy(emblem);
         }
 
         public static void Fill(Rect r,Color c,Texture texture=null)
@@ -116,6 +95,23 @@ namespace Courier
             GUI.color=Color.white;
         }
 
+        internal static void Bar(float x,float y,float w,float h,Color c) => Fill(new Rect(x,y,w,h),c);
+
+        internal static void Frame(Rect r)
+        {
+            Fill(r,Rule);
+            Bar(r.x+1,r.y+1,r.width-2,r.height-2,Ink);
+        }
+
+        internal void Button(Rect r,string caption,bool hover)
+        {
+            if(hover) Fill(r,Rule);
+            Center(r.center.x,r.center.y,14,caption,Green,r.width);
+        }
+
+        // IMGUI linearizes label colors again in a linear project.
+        internal static Color TextColor(Color c) => QualitySettings.activeColorSpace==ColorSpace.Linear ? c.gamma : c;
+
         public void Print(float x,float y,int size,string caption,Color c,float width=400,TextAnchor anchor=TextAnchor.MiddleLeft)
         {
             style ??= new GUIStyle(GUI.skin.label)
@@ -123,8 +119,6 @@ namespace Courier
             style.font=hud ? strong : Font;
             style.fontSize=size;
             style.alignment=anchor;
-            // IMGUI labels linearize their colors again in a linear project.
-            // Compensate to keep the dim prompts at their designed contrast.
             if(hud)
             {
                 style.normal.textColor=Ink;
@@ -133,28 +127,51 @@ namespace Courier
                 GUI.Label(new Rect(x,y-size-1.6f,width,2*size),caption,style);
                 c=Color.Lerp(c,Color.white,.32f);
             }
-            style.normal.textColor=QualitySettings.activeColorSpace==ColorSpace.Linear ? c.gamma : c;
+            style.normal.textColor=TextColor(c);
             GUI.Label(new Rect(x,y-size,width,2*size),caption,style);
         }
 
         public void Center(float x,float y,int size,string caption,Color c,float width=400)
             => Print(x-width/2,y,size,caption,c,width,TextAnchor.MiddleCenter);
 
-        public void Logo()
+        internal float Text(float x,float y,int size,string value,int columns,Color color,int spacing=24)
         {
-            Fill(new Rect(548,219,184,88),Green,emblem);
-            Center(640,348,34,"wasteland courier",Bright);
+            if(string.IsNullOrEmpty(value)) return y;
+            for(int start=0;start<value.Length;)
+            {
+                int end=Mathf.Min(start+columns,value.Length);
+                int line=value.IndexOf('\n',start,end-start);
+                if(line>=0) end=line;
+                else if(end<value.Length && value[end]!=' ' && value[end]!='\n')
+                {
+                    int space=value.LastIndexOf(' ',end,end-start);
+                    if(space>start) end=space;
+                }
+                Print(x,y,size,value.Substring(start,end-start),color,columns*size*.66f+5);
+                start=end;
+                if(start<value.Length && (value[start]==' ' || value[start]=='\n')) start++;
+                y+=spacing;
+            }
+            return y;
         }
+
+        internal static void Line(Vector2 a,Vector2 b,float weight,Color color)
+        {
+            var delta=b-a;
+            var old=GUI.matrix;
+            GUI.matrix=old*Matrix4x4.TRS(a,Quaternion.Euler(0,0,Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg),Vector3.one);
+            Bar(0,-weight*.5f,delta.magnitude,weight,color);
+            GUI.matrix=old;
+        }
+
 
         public void Scan(Rect area)
         {
             GUI.color=Color.white;
             double t=Time.unscaledTimeAsDouble;
             const float pitch=3;
-            GUI.DrawTextureWithTexCoords(area,lines,
-                new Rect(0,(float)(t*.52%1),1,area.height/pitch));
-            GUI.DrawTextureWithTexCoords(area,sweep,
-                new Rect(0,(float)(t/9.5%1),1,1));
+            GUI.DrawTextureWithTexCoords(area,lines,new Rect(0,(float)(t*.52%1),1,area.height/pitch));
+            GUI.DrawTextureWithTexCoords(area,sweep,new Rect(0,(float)(t/9.5%1),1,1));
         }
     }
 }

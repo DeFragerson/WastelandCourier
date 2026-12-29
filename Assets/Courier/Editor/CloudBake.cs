@@ -1,4 +1,3 @@
-using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -39,14 +38,7 @@ public static class CloudBake
             }
             mask.SetPixels32(pixels);
             mask.Apply(false);
-            File.WriteAllBytes(Path,mask.EncodeToPNG());
-            AssetDatabase.ImportAsset(Path,ImportAssetOptions.ForceSynchronousImport);
-            var importer=(TextureImporter)AssetImporter.GetAtPath(Path);
-            importer.wrapMode=TextureWrapMode.Repeat;
-            importer.filterMode=FilterMode.Trilinear;
-            importer.mipmapEnabled=true;
-            importer.textureCompression=TextureImporterCompression.Uncompressed;
-            importer.SaveAndReimport();
+            BakeAssets.ImportPng(Path,mask.EncodeToPNG(),TextureWrapMode.Repeat).SaveAndReimport();
             Debug.Log("CLOUD baked "+Path);
         }
         finally { Object.DestroyImmediate(mask); }

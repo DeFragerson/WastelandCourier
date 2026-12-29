@@ -10,18 +10,26 @@ namespace Courier
         readonly RaycastHit[] hits = new RaycastHit[32];
         bool free;
         float yaw, pitch, quiet, returnYaw, returnPitch;
-        float clearance = 1f;
+        float clearance = 1f, crane;
+        // The side offset is for framing only. Reattaching while the
+        // camera settles uses the same bearing the driver last aimed.
+        internal Vector3 Bearing(Transform camera) =>
+            crane>0 ? Quaternion.Euler(0,yaw,0)*Vector3.forward : camera.forward;
 
         public void Reset()
         {
             free = false;
             pitch = 0;
             clearance = 1f;
+            crane = 0;
         }
 
-        public void Follow(Transform camera, Transform body, float heading, float height, Vector2 look, float dt)
+        public void Follow(Transform camera, Transform body, float heading, float height, Vector2 look, float dt, bool winching=false)
         {
-            if (look.sqrMagnitude > 0)
+            // Hold the line in view until release. A short pause between
+            // pulls shouldn't turn the camera back toward the bonnet.
+            crane=Mathf.MoveTowards(crane,winching?1:0,dt*1.45f);
+            if (look.sqrMagnitude > 0 || winching)
             {
                 if (!free) yaw = heading;
                 free = true;
@@ -62,6 +70,14 @@ namespace Courier
                 aim = centre + tilt * (aim - centre);
             }
 
+            // Rise over the bed and out to one side so neither the roof
+            // nor a tall load hides the hook. The usual wall test still applies.
+            if(crane>0)
+            {
+                float amount=Mathf.SmoothStep(0,1,crane);
+                position+=rotation*new Vector3(6.75f,3.2f,1.65f)*amount;
+                aim+=(forward*.85f-Vector3.up*1.25f)*amount;
+            }
             var arm = position - centre;
             float limit = ClearFraction(centre, arm, body);
             // Pull in immediately at a wall, then extend gradually once it clears.
