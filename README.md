@@ -2,6 +2,8 @@
 
 One six-wheel flatbed, ten settlements and a voice on the wrong frequency. Take the long way round on the M2, or put the load at risk on an old quarry cut. The road stays open after the story ends.
 
+**[Download for Linux x86-64 (30.9 MiB)](https://github.com/DeFragerson/WastelandCourier/raw/refs/heads/downloads/WastelandCourier-HushBasin-Linux-x86_64.tar.xz)** · [SHA-256 checksum](https://github.com/DeFragerson/WastelandCourier/raw/refs/heads/downloads/WastelandCourier-HushBasin-Linux-x86_64.tar.xz.sha256) · [Verify and play](https://github.com/DeFragerson/WastelandCourier/tree/downloads)
+
 [73-second gameplay preview](Builds/WastelandCourier-HushBasin-Preview.mp4) · [Field guide and game captures](Docs/Frontier/index.html) · [Test results](Docs/Frontier/checks.md) · [Project notes](PROJECT_STATE.md) · [Original brief](prompt.md)
 
 ![Mail truck approaching a field of airborne metal at sunrise](Docs/Frontier/highway.png)
