@@ -1,7 +1,0 @@
-LOAD depot hand=Timber crate 1    70 kg held=False kg=0 xyz=(-3.40, 0.00, -1.00) speed=0.00 on=0 truck=(0.00, 0.25, 0.00) foot=True
-LOAD lift hand=Timber crate 1    70 kg held=True kg=70 xyz=(-3.85, 1.99, -1.39) speed=0.30 on=0 truck=(0.00, 0.25, 0.00) foot=True
-LOAD cross hand=Timber crate 1    70 kg held=True kg=70 xyz=(-0.21, 1.96, -1.47) speed=0.50 on=0 truck=(0.00, 0.25, 0.00) foot=True
-LOAD over hand=Timber crate 1    70 kg held=True kg=70 xyz=(-0.03, 1.15, -1.62) speed=0.01 on=0 truck=(0.00, 0.25, 0.00) foot=True
-LOAD drop hand=Timber crate 1    70 kg held=False kg=0 xyz=(-0.03, 1.15, -1.62) speed=0.01 on=1 truck=(0.00, 0.25, 0.00) foot=True
-LOAD drive hand=Timber crate 1    70 kg held=False kg=0 xyz=(-0.02, 1.14, 4.07) speed=4.07 on=1 truck=(0.01, 0.25, 5.70) foot=False
-LOAD parked hand= held=False kg=0 xyz=(-0.01, 1.14, 8.54) speed=0.00 on=1 truck=(0.02, 0.25, 10.16) foot=True

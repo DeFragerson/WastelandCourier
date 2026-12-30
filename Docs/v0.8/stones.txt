@@ -1,1 +1,0 @@
-STONE 424/424 hit individual colliders, 129/129 gravel centers above terrain.
