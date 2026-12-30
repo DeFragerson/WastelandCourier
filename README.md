@@ -2,7 +2,12 @@
 
 One six-wheel flatbed, ten settlements and a voice on the wrong frequency. Take the long way round on the M2, or put the load at risk on an old quarry cut. The road stays open after the story ends.
 
-**[Download for Linux x86-64 (30.9 MiB)](https://github.com/DeFragerson/WastelandCourier/raw/refs/heads/downloads/WastelandCourier-HushBasin-Linux-x86_64.tar.xz)** · [SHA-256 checksum](https://github.com/DeFragerson/WastelandCourier/raw/refs/heads/downloads/WastelandCourier-HushBasin-Linux-x86_64.tar.xz.sha256) · [Verify and play](https://github.com/DeFragerson/WastelandCourier/tree/downloads)
+| Platform | Game | Checksum |
+| --- | --- | --- |
+| Windows 64-bit | **[Download ZIP · 44.1 MiB](https://github.com/DeFragerson/WastelandCourier/raw/refs/heads/downloads/WastelandCourier-HushBasin-Windows-x86_64.zip)** | [SHA-256](https://github.com/DeFragerson/WastelandCourier/raw/refs/heads/downloads/WastelandCourier-HushBasin-Windows-x86_64.zip.sha256) |
+| Linux x86-64 | **[Download TAR.XZ · 30.9 MiB](https://github.com/DeFragerson/WastelandCourier/raw/refs/heads/downloads/WastelandCourier-HushBasin-Linux-x86_64.tar.xz)** | [SHA-256](https://github.com/DeFragerson/WastelandCourier/raw/refs/heads/downloads/WastelandCourier-HushBasin-Linux-x86_64.tar.xz.sha256) |
+
+[Installation and checksum instructions](https://github.com/DeFragerson/WastelandCourier/tree/downloads)
 
 [73-second gameplay preview](Builds/WastelandCourier-HushBasin-Preview.mp4) · [Field guide and game captures](Docs/Frontier/index.html) · [Test results](Docs/Frontier/checks.md) · [Project notes](PROJECT_STATE.md) · [Original brief](prompt.md)
 
@@ -10,7 +15,12 @@ One six-wheel flatbed, ten settlements and a voice on the wrong frequency. Take 
 
 ## Play
 
-On Linux, run `./Play.sh` from the project root or launch [WastelandCourier.x86_64](Builds/Frontier/WastelandCourier.x86_64). The local [player archive](Builds/WastelandCourier-HushBasin-Linux.tar.gz) unpacks into its own folder. Run `./Play.sh` there to play without Unity. Pick one of three service slots with left and right, then choose **new service**. **Continue** resumes that slot. Settings are shared. You can turn off storm flashes before starting. **Proving ground** keeps the original 441 m test course available for practice.
+Extract the whole archive and keep the files together. You can play without installing Unity.
+
+- **Windows** — Right-click the ZIP, select **Extract All**, then open `WastelandCourier.exe` in the extracted folder.
+- **Linux** — Extract the TAR.XZ, open a terminal in the game folder and run `./WastelandCourier.x86_64`.
+
+Pick one of three service slots with left and right, then choose **new service**. **Continue** resumes that slot. Settings are shared. You can turn off storm flashes before starting. **Proving ground** keeps the original 441 m test course available for practice.
 
 In Unity **6000.7.1f1**, open [HaulTest.unity](Assets/Scenes/HaulTest.unity) and press Play. The district is generated when you start the service. The editor's default build list still points at the template scene.
 
